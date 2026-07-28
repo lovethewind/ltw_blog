@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.base.core.sqlalchemy.session import close_sqlalchemy_engine, sqlalchemy_session
 from apps.base.enum.oss import DirType
-from apps.base.enum.source import SourceOwnerTypeEnum
+from apps.base.enum.source import SourceOwnerTypeEnum, SourceStatusEnum
 from apps.base.models.article import Article
 from apps.base.models.note import Note, NoteHistory
 from apps.base.models.picture import Picture, PictureAlbum
@@ -262,7 +262,7 @@ async def ensure_sources(
             url=url,
             object_key=object_key,
             source_type=source_type,
-            status="active",
+            status=SourceStatusEnum.ACTIVE,
             is_deleted=False,
         )
         session.add(source)
