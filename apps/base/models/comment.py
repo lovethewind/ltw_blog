@@ -14,8 +14,9 @@ class Comment(BaseModel):
 
     __tablename__ = "t_comment"
     __table_args__ = (
-        Index("idx_user_together", "user_id", "obj_type", "status"),
-        Index("idx_obj_together", "obj_id", "obj_type", "status"),
+        Index("idx_user_id_obj_type_status", "user_id", "obj_type", "status"),
+        Index("idx_obj_id_obj_type_status", "obj_id", "obj_type", "status"),
+        Index("idx_first_level_id_status", "first_level_id", "status"),
         {"comment": "评论表"},
     )
 

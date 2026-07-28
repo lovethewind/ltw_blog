@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Boolean, Integer, String
+from sqlalchemy import BigInteger, Boolean, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.constant.common_constant import CommonConstant
@@ -15,7 +15,7 @@ class Category(BaseModel):
     __table_args__ = {"comment": "分类表"}
 
     name: Mapped[str] = mapped_column(String(20), comment="分类名")
-    description: Mapped[str | None] = mapped_column(String(1000), nullable=True, comment="描述")
+    description: Mapped[str] = mapped_column(String(1000), default="", comment="描述")
     index: Mapped[int] = mapped_column(Integer, default=100000, comment="排序(越小越在前)")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, comment="是否激活")
 
@@ -26,10 +26,13 @@ class Tag(BaseModel):
     """
 
     __tablename__ = "t_tag"
-    __table_args__ = {"comment": "标签表"}
+    __table_args__ = (
+        Index("uk_tag_name_level", "name", "level", unique=True),
+        {"comment": "标签表"},
+    )
 
     name: Mapped[str] = mapped_column(String(20), comment="标签名")
-    description: Mapped[str | None] = mapped_column(String(1000), nullable=True, comment="描述")
+    description: Mapped[str] = mapped_column(String(1000), default="", comment="描述")
     parent_id: Mapped[int] = mapped_column(BigInteger, default=CommonConstant.TOP_LEVEL, comment="所属父级")
     level: Mapped[int] = mapped_column(Integer, default=TagLevelEnum.CATEGORY.value, comment="层级(1:分类层 2:展示层)")
     index: Mapped[int] = mapped_column(Integer, default=100000, comment="排序(越小越在前)")

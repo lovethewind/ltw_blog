@@ -1,3 +1,4 @@
+-- Alembic 私人笔记基础表固定快照。
 use ltw_db;
 
 create table t_note_folder
@@ -13,7 +14,8 @@ create table t_note_folder
     create_time     datetime     not null comment '创建时间',
     update_time     datetime     not null comment '更新时间',
     unique index uk_note_folder_user_parent_name (user_id, parent_id, name),
-    index idx_note_folder_user_tree (user_id, is_deleted, parent_id, sort_order, id)
+    index idx_note_folder_user_tree (user_id, is_deleted, parent_id, sort_order, id),
+    index fk_note_folder_parent_id (parent_id)
 ) comment '私人笔记文件夹表';
 
 create table t_note_tag
@@ -39,7 +41,9 @@ create table t_note
     deleted_by_folder_id bigint comment '随文件夹删除的根文件夹 ID',
     create_time          datetime     not null comment '创建时间',
     update_time          datetime     not null comment '更新时间',
-    index idx_note_user_list (user_id, is_deleted, is_pinned, update_time, id)
+    index idx_note_user_list (user_id, is_deleted, is_pinned, update_time, id),
+    index fk_note_folder_id (folder_id),
+    index fk_note_deleted_by_folder_id (deleted_by_folder_id)
 ) comment '私人笔记表';
 
 create table t_note_tag_relation
@@ -49,7 +53,8 @@ create table t_note_tag_relation
     tag_id      bigint   not null comment '标签 ID',
     create_time datetime not null comment '创建时间',
     update_time datetime not null comment '更新时间',
-    unique index uk_note_tag_relation_note_tag (note_id, tag_id)
+    unique index uk_note_tag_relation_note_tag (note_id, tag_id),
+    index fk_note_tag_relation_tag_id (tag_id)
 ) comment '私人笔记标签关联表';
 
 create table t_note_history

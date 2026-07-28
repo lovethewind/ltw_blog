@@ -7,6 +7,7 @@ from apps.base.core.depend_inject import Autowired, Component
 from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.article import ArticleStatusEnum
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.enum.user import UserSettingsEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.article import Article
@@ -109,6 +110,13 @@ class ArticleService:
             session.add(article)
             await session.flush()
             await session.refresh(article)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                user_id,
+                self._article_references(article),
+                session=session,
+            )
             await self._update_article_to_es(article)
         return article.id
 
@@ -199,24 +207,6 @@ class ArticleService:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
         if article.status == ArticleStatusEnum.CHECKING:
             raise MyException(ErrorCode.PARAM_ERROR)
-        # 删除旧资源
-        old_cover_urls = {article.cover, article.cover_thumb}
-        new_cover_urls = set()
-        if article_update_vo.cover is not None:
-            new_cover_urls.add(article_update_vo.cover)
-        else:
-            new_cover_urls.add(article.cover)
-        if article_update_vo.cover_thumb is not None:
-            new_cover_urls.add(article_update_vo.cover_thumb)
-        else:
-            new_cover_urls.add(article.cover_thumb)
-        await self.source_service.check_and_update_source_status(old_cover_urls, new_cover_urls, user_id)
-        # 删除旧附件
-        old_attach_urls = {item.get("url") for item in article.attach_list}
-        new_attach_urls = set()
-        if article_update_vo.attach_list is not None:
-            new_attach_urls = {item.get("url") for item in article_update_vo.attach_list}
-        await self.source_service.check_and_update_source_status(old_attach_urls, new_attach_urls, user_id)
         article.edit_time = datetime.now()
         update_dict = article_update_vo.model_dump(exclude_none=True, exclude={"id"})
         if "cover" in update_dict and not update_dict.get("cover_thumb"):
@@ -226,6 +216,13 @@ class ArticleService:
         async with db.atomic() as session:
             session.add(article)
             await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                user_id,
+                self._article_references(article),
+                session=session,
+            )
             await self._update_article_to_es(article)
 
     async def article_count_info(self, article_query_vo: ArticleQueryVO) -> dict[int, int]:
@@ -294,6 +291,12 @@ class ArticleService:
         async with db.atomic() as session:
             session.add(article)
             await session.flush()
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                user_id,
+                session=session,
+            )
             await self._update_article_to_es(article)
 
     async def move_to_draft(self, batch_vo: BatchVO) -> None:
@@ -319,6 +322,27 @@ class ArticleService:
             session.add(article)
             await session.flush()
             await self._update_article_to_es(article)
+
+    @staticmethod
+    def _article_references(article: Article) -> dict[str, set[str]]:
+        """
+        汇总文章正文、封面和附件的完整资源集合。
+
+        :param article: 待同步资源引用的文章。
+        :return: 引用类型到 URL 集合的映射。
+        """
+        attachment_urls = {
+            str(item.get("url") or "").strip()
+            for item in (article.attach_list or [])
+            if isinstance(item, dict) and item.get("url")
+        }
+        return SourceService.collect_reference_urls(
+            content=article.content,
+            explicit_references={
+                "cover": [article.cover, article.cover_thumb],
+                "attachment": attachment_urls,
+            },
+        )
 
     async def _update_article_to_es(self, article: Article) -> None:
         """

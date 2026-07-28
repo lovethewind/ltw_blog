@@ -16,6 +16,7 @@ class UserMethod:
     """
 
     EMPTY_MEMBER = "__empty__"
+    DESKTOP_AUTH_KEY_PREFIX = "user:desktop_auth"
 
     def __init__(self, redis: Redis):
         self._redis = redis
@@ -128,6 +129,39 @@ class UserMethod:
         """
         key = f"{RedisConstant.USER_UNBLOCK_KEY}:{key}"
         await self._redis.delete(key)
+
+    async def save_desktop_auth_code(self, state: str, code: str, user_id: int, ex: int = 120) -> None:
+        """
+        保存短期有效的桌面端浏览器登录授权码。
+
+        :param state: 桌面端生成的随机状态值。
+        :param code: 服务端生成的一次性授权码。
+        :param user_id: 已登录用户 ID。
+        :param ex: 授权码有效秒数。
+        :return: None。
+        """
+        key = f"{self.DESKTOP_AUTH_KEY_PREFIX}:{state}:{code}"
+        await self._redis.set(key, str(user_id), ex=ex)
+
+    async def consume_desktop_auth_code(self, state: str, code: str) -> int | None:
+        """
+        原子读取并删除桌面端浏览器登录授权码。
+
+        :param state: 桌面端生成的随机状态值。
+        :param code: 服务端生成的一次性授权码。
+        :return: 授权用户 ID；授权码无效或已使用时返回 None。
+        """
+        key = f"{self.DESKTOP_AUTH_KEY_PREFIX}:{state}:{code}"
+        script = """
+        local value = redis.call('GET', KEYS[1])
+        if not value then
+            return false
+        end
+        redis.call('DEL', KEYS[1])
+        return value
+        """
+        value = await self._redis.eval(script, 1, key)
+        return int(value) if value is not None else None
 
     async def get_user_collect_articles(self, user_id: int) -> list[int]:
         """

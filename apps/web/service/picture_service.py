@@ -13,6 +13,7 @@ from apps.base.enum.action import ObjectTypeEnum
 from apps.base.enum.common import CheckStatusEnum
 from apps.base.enum.error_code import ErrorCode
 from apps.base.enum.picture import AlbumTypeEnum
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.comment import Comment
 from apps.base.models.picture import Picture, PictureAlbum
@@ -112,7 +113,13 @@ class PictureService:
         picture_album.status = CheckStatusEnum.PASS  # 目前无需审核
         if not picture_album.cover:
             picture_album.cover = await self.picture_util.get_random_img_url(only_thumb=True)
-        await db.create(picture_album, return_value=False)
+        created_album = await db.create(picture_album)
+        await self.source_service.sync_owner_references(
+            SourceOwnerTypeEnum.PICTURE_ALBUM,
+            created_album.id,
+            user_id,
+            SourceService.collect_reference_urls(explicit_references={"cover": [created_album.cover]}),
+        )
 
     async def update_album(self, picture_album_update_vo: PictureAlbumUpdateVO) -> None:
         """
@@ -138,14 +145,18 @@ class PictureService:
             # 无法公开转私密
             raise MyException(ErrorCode.PICTURE_ALBUM_IS_PUBLIC)
         update_dict = picture_album_update_vo.model_dump(exclude_none=True)
-        old_cover_urls = {picture_album.cover}
-        new_cover_urls = {update_dict.get("cover", picture_album.cover)}
-        await self.source_service.check_and_update_source_status(old_cover_urls, new_cover_urls, user_id)
         for key, value in update_dict.items():
             setattr(picture_album, key, value)
         async with db.atomic() as session:
             session.add(picture_album)
             await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE_ALBUM,
+                picture_album.id,
+                user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [picture_album.cover]}),
+                session=session,
+            )
 
     async def delete_album(self, album_id: int) -> None:
         """
@@ -166,14 +177,23 @@ class PictureService:
         if not album:
             raise MyException(ErrorCode.PICTURE_ALBUM_NOT_EXIST)
         pictures = await db.model_all(select(Picture).where(Picture.album_id == album_id))
-        urls = [album.cover]
         picture_ids = []
         for picture in pictures:
-            urls.append(picture.url)
-            urls.append(picture.thumb_url)
             picture_ids.append(picture.id)
         async with db.atomic() as session:
-            await self.source_service.change_source_status(urls, user_id, session=session)
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.PICTURE_ALBUM,
+                album.id,
+                user_id,
+                session=session,
+            )
+            for picture_id in picture_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.PICTURE,
+                    picture_id,
+                    user_id,
+                    session=session,
+                )
             await session.execute(delete(PictureAlbum).where(PictureAlbum.id == album.id))
             await session.execute(delete(Picture).where(Picture.album_id == album_id))
             await self._clear_comment(picture_ids, obj_type=ObjectTypeEnum.PICTURE, session=session)
@@ -289,7 +309,15 @@ class PictureService:
         picture.status = CheckStatusEnum.PASS  # 目前默认无需审核
         if not picture.thumb_url:
             picture.thumb_url = picture.url
-        await db.create(picture, return_value=False)
+        created_picture = await db.create(picture)
+        await self.source_service.sync_owner_references(
+            SourceOwnerTypeEnum.PICTURE,
+            created_picture.id,
+            user_id,
+            SourceService.collect_reference_urls(
+                explicit_references={"original": [created_picture.url], "thumbnail": [created_picture.thumb_url]}
+            ),
+        )
 
     async def update_picture(self, picture_update_vo: PictureUpdateVO) -> None:
         """
@@ -330,6 +358,15 @@ class PictureService:
         async with db.atomic() as session:
             session.add(picture)
             await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE,
+                picture.id,
+                user_id,
+                SourceService.collect_reference_urls(
+                    explicit_references={"original": [picture.url], "thumbnail": [picture.thumb_url]}
+                ),
+                session=session,
+            )
 
     async def delete_picture(self, batch_vo: BatchVO) -> None:
         """
@@ -341,14 +378,17 @@ class PictureService:
         user_id = ContextVars.token_user_id.get()
         filters = [Picture.status != CheckStatusEnum.CHECKING, Picture.id.in_(batch_vo.ids), Picture.user_id == user_id]
         pictures = await db.model_all(select(Picture).where(*filters))
-        urls = []
         picture_ids = []
         for picture in pictures:
-            urls.append(picture.url)
-            urls.append(picture.thumb_url)
             picture_ids.append(picture.id)
         async with db.atomic() as session:
-            await self.source_service.change_source_status(urls, user_id, session=session)
+            for picture_id in picture_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.PICTURE,
+                    picture_id,
+                    user_id,
+                    session=session,
+                )
             await session.execute(delete(Picture).where(*filters))
             await self._clear_comment(picture_ids, obj_type=ObjectTypeEnum.PICTURE, session=session)
 

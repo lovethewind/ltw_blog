@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Integer, String
+from sqlalchemy import BigInteger, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -12,7 +12,13 @@ class Picture(BaseModel):
     """
 
     __tablename__ = "t_picture"
-    __table_args__ = {"comment": "图片表"}
+    __table_args__ = (
+        Index("idx_user_id_status", "user_id", "status"),
+        Index("idx_album_id_status", "album_id", "status"),
+        Index("idx_picture_like_sort", "status", "album_id", "like_count", "id"),
+        Index("idx_picture_comment_sort", "status", "album_id", "comment_count", "id"),
+        {"comment": "图片表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     album_id: Mapped[int] = mapped_column(BigInteger, comment="图册id")
@@ -35,7 +41,11 @@ class PictureAlbum(BaseModel):
     """
 
     __tablename__ = "t_picture_album"
-    __table_args__ = {"comment": "图册表"}
+    __table_args__ = (
+        Index("idx_user_id_status", "user_id", "status"),
+        Index("idx_album_type_status", "album_type", "status"),
+        {"comment": "图册表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     name: Mapped[str] = mapped_column(String(20), comment="图册名")

@@ -14,6 +14,7 @@ from apps.base.enum.comment import CommentStatusEnum
 from apps.base.enum.common import VerifyCodeTypeEnum
 from apps.base.enum.error_code import ErrorCode
 from apps.base.enum.notice import NoticeTypeEnum
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.enum.user import GenderEnum, UserRestrictionTypeEnum, WechatCodeTypeEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.article import Article
@@ -41,6 +42,7 @@ from apps.web.dto.user_dto import (
     WechatScanResultDTO,
     WechatScanResultEnum,
 )
+from apps.web.service.source_service import SourceService
 from apps.web.utils.redis_util import WebRedisUtil
 from apps.web.utils.redis_util.wechat import WechatScanUpdateResult
 from apps.web.utils.token_util import TokenUtil
@@ -51,6 +53,8 @@ from apps.web.vo.user_vo import (
     ChangeMobileBindVO,
     ChangePasswordTypeEnum,
     ChangePasswordVO,
+    DesktopAuthCodeVO,
+    DesktopAuthExchangeVO,
     ForgetPasswordVO,
     LoginVO,
     RegisterVO,
@@ -70,6 +74,7 @@ class UserService:
     wechat_util: WechatUtil = Autowired()
     picture_util: PictureUtil = Autowired()
     kafka_util: KafkaUtil = Autowired()
+    source_service: SourceService = Autowired()
     MAX_ERROR_TIMES: str = Value("app.web.max-error-login-times")
     UNBLOCK_LOGIN_URL: str = Value("app.web.unblock-login-url")
 
@@ -154,6 +159,36 @@ class UserService:
         )
         token = TokenUtil.create_token(user.id, user.username)
         return {"token": token}
+
+    async def create_desktop_auth_code(self, auth_vo: DesktopAuthCodeVO) -> dict[str, str]:
+        """
+        为当前已登录用户签发短期一次性桌面端授权码。
+
+        :param auth_vo: 桌面端授权状态参数。
+        :return: 一次性授权码与原状态值。
+        """
+        user_id = ContextVars.token_user_id.get()
+        code = RandomUtil.uuid4().replace("-", "")
+        await self.redis_util.User.save_desktop_auth_code(auth_vo.state, code, user_id)
+        return {"code": code, "state": auth_vo.state}
+
+    async def exchange_desktop_auth_code(self, auth_vo: DesktopAuthExchangeVO) -> dict[str, str]:
+        """
+        消费一次性授权码并为桌面端签发登录令牌。
+
+        :param auth_vo: 桌面端授权码兑换参数。
+        :return: 桌面端登录令牌。
+        """
+        user_id = await self.redis_util.User.consume_desktop_auth_code(auth_vo.state, auth_vo.code)
+        if user_id is None:
+            raise MyException(ErrorCode.TOKEN_IS_INVALID)
+        user = await db.model_first(select(User).where(User.id == user_id))
+        if not user:
+            raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
+        user_restriction_dto = await self._check_user_restriction(user)
+        if user_restriction_dto.user_forbidden:
+            raise MyException(ErrorCode.ACCOUNT_IS_FORBIDDEN)
+        return {"token": TokenUtil.create_token(user.id, user.username)}
 
     @staticmethod
     async def _check_user_restriction(user: User) -> CachedUserRestrictionDTO:
@@ -482,7 +517,29 @@ class UserService:
         :return: None
         """
         user_id = ContextVars.token_user_id.get()
-        await db.execute(update(User).where(User.id == user_id).values(**user_update_vo.model_dump(exclude_none=True)))
+        update_data = user_update_vo.model_dump(exclude_none=True)
+        if {"avatar", "background"} & update_data.keys():
+            user = await db.model_first(select(User).where(User.id == user_id))
+            if not user:
+                raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
+            avatar = update_data.get("avatar", user.avatar)
+            background = update_data.get("background", user.background)
+            async with db.atomic() as session:
+                await session.execute(update(User).where(User.id == user_id).values(**update_data))
+                await self.source_service.sync_owner_references(
+                    SourceOwnerTypeEnum.USER_PROFILE,
+                    user_id,
+                    user_id,
+                    SourceService.collect_reference_urls(
+                        explicit_references={
+                            "avatar": [avatar],
+                            "background": [background],
+                        }
+                    ),
+                    session=session,
+                )
+        else:
+            await db.execute(update(User).where(User.id == user_id).values(**update_data))
         try:
             await manager.update_user_info(user_id)
         except Exception as e:
@@ -890,6 +947,17 @@ class UserService:
             raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
         dto = UserBaseInfoDTO.model_validate(user, from_attributes=True)
         return dto
+
+    async def create_wechat_applet_token(self, code: str) -> dict[str, str]:
+        """为已绑定微信的小程序用户签发站内访问令牌。
+
+        :param code: 微信登录临时凭证。
+        :return: 包含站内访问令牌的响应数据。
+        """
+        user = await self.get_wechat_user_info(code)
+        if user.id is None:
+            raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
+        return {"token": TokenUtil.create_token(user.id, user.nickname or f"wechat-{user.id}")}
 
     async def _send_notice(self, user: User):
         notice_dto = NoticeSaveDTO()

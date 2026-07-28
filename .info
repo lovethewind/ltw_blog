@@ -1,11 +1,11 @@
 {
   "project": "ltw-blog",
   "version": "0.0.1",
-  "generatedAt": "2026-07-22T15:12:12+08:00",
+  "generatedAt": "2026-07-28T23:24:04+08:00",
   "branch": "master",
-  "sourceCommit": "cbee7ffb64255517bc276e60e9c02857d50fd3e3",
-  "sourceCommitShort": "cbee7ff",
-  "sourceCommitTime": "2026-07-22T15:11:55+08:00",
-  "sourceCommitSubject": "feat: 私人笔记功能",
+  "sourceCommit": "b7470699cee8912f483cc5c66e30e78bdcbfbac7",
+  "sourceCommitShort": "b747069",
+  "sourceCommitTime": "2026-07-28T23:23:43+08:00",
+  "sourceCommitSubject": "feat: 笔记功能支持本地同步；资源管理功能优化；表迁移使用alembic",
   "note": "pre-commit 生成；sourceCommit 为提交前 HEAD，不能表示本次提交自己的 hash。"
 }

@@ -12,6 +12,8 @@ from apps.web.vo.user_vo import (
     ChangeEmailBindVO,
     ChangeMobileBindVO,
     ChangePasswordVO,
+    DesktopAuthCodeVO,
+    DesktopAuthExchangeVO,
     ForgetPasswordVO,
     LoginVO,
     RegisterVO,
@@ -43,6 +45,28 @@ class UserController:
         :return:
         """
         ret = await self.user_service.info()
+        return ResponseUtil.success(ret)
+
+    @router.post("/desktop/auth-code", summary="创建桌面端浏览器登录授权码")
+    async def create_desktop_auth_code(self, auth_vo: DesktopAuthCodeVO) -> Response:
+        """
+        为当前登录用户创建短期一次性桌面端授权码。
+
+        :param auth_vo: 桌面端授权状态参数。
+        :return: 包含一次性授权码的成功响应。
+        """
+        ret = await self.user_service.create_desktop_auth_code(auth_vo)
+        return ResponseUtil.success(ret)
+
+    @router.post("/common/desktop/exchange", summary="兑换桌面端浏览器登录授权码")
+    async def exchange_desktop_auth_code(self, auth_vo: DesktopAuthExchangeVO) -> Response:
+        """
+        兑换一次性授权码并返回桌面端登录令牌。
+
+        :param auth_vo: 桌面端授权码兑换参数。
+        :return: 包含桌面端登录令牌的成功响应。
+        """
+        ret = await self.user_service.exchange_desktop_auth_code(auth_vo)
         return ResponseUtil.success(ret)
 
     @router.get("/common/unblock/{key}", summary="解除登录限制")
@@ -275,4 +299,14 @@ class UserController:
         :return:
         """
         ret = await self.user_service.get_wechat_user_info(code)
+        return ResponseUtil.success(ret)
+
+    @router.post("/common/wechat/noteSession", summary="小程序获取私人笔记会话")
+    async def create_wechat_note_session(self, code: str = Body(embed=True)) -> Response:
+        """使用微信登录临时凭证创建私人笔记会话。
+
+        :param code: 微信登录临时凭证。
+        :return: 包含访问令牌的成功响应。
+        """
+        ret = await self.user_service.create_wechat_applet_token(code)
         return ResponseUtil.success(ret)

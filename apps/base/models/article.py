@@ -1,7 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Integer, Numeric, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, Numeric, String
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -14,7 +15,12 @@ class Article(BaseModel):
     """
 
     __tablename__ = "t_article"
-    __table_args__ = {"comment": "文章表"}
+    __table_args__ = (
+        Index("idx_user_id_is_deleted_status", "user_id", "is_deleted", "status"),
+        Index("idx_article_hot_sort", "is_deleted", "status", "hot_score", "id"),
+        Index("idx_article_recommend_sort", "is_deleted", "status", "recommend_score", "id"),
+        {"comment": "文章表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     title: Mapped[str] = mapped_column(String(100), comment="标题")
@@ -23,7 +29,7 @@ class Article(BaseModel):
     category_id: Mapped[int] = mapped_column(BigInteger, comment="分类id")
     tag_list: Mapped[list] = mapped_column(JSON, default=list, comment="标签id列表")
     attach_list: Mapped[list] = mapped_column(JSON, default=list, comment="附件列表")
-    content: Mapped[str] = mapped_column(Text, comment="内容")
+    content: Mapped[str] = mapped_column(MEDIUMTEXT, comment="内容")
     is_markdown: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否是markdown")
     is_original: Mapped[bool] = mapped_column(Boolean, default=True, comment="是否是原创")
     original_url: Mapped[str] = mapped_column(String(512), comment="原文链接")

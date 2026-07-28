@@ -18,6 +18,18 @@ class LoginVO(BaseVO):
     code: Optional[str] = Field(default=None, min_length=6, max_length=6)
 
 
+class DesktopAuthCodeVO(BaseVO):
+    """桌面端浏览器登录授权码创建参数。"""
+
+    state: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class DesktopAuthExchangeVO(DesktopAuthCodeVO):
+    """桌面端浏览器登录授权码兑换参数。"""
+
+    code: str = Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 class RegisterVO(BaseVO):
     nickname: str = Field(min_length=1, max_length=20)
     username: str = Field(min_length=3, max_length=20)

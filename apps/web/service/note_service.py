@@ -3,13 +3,15 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.base.core.depend_inject import Component
+from apps.base.core.depend_inject import Autowired, Component
 from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.note import Note, NoteFolder, NoteHistory, NoteTag, NoteTagRelation
 from apps.web.core.context_vars import ContextVars
 from apps.web.dto.note_dto import NoteDTO, NoteHistoryDTO, NoteHistoryListDTO, NoteListDTO, NoteTagDTO
+from apps.web.service.source_service import SourceService
 from apps.web.vo.note_vo import NoteCreateVO, NotePinVO, NoteQueryVO, NoteUpdateVO
 
 
@@ -17,6 +19,7 @@ from apps.web.vo.note_vo import NoteCreateVO, NotePinVO, NoteQueryVO, NoteUpdate
 class NoteService:
     """处理当前用户的私人笔记。"""
 
+    source_service: SourceService = Autowired()
     HISTORY_INTERVAL = timedelta(minutes=5)
     HISTORY_LIMIT = 50
 
@@ -58,7 +61,11 @@ class NoteService:
             "total": total,
             "records": [
                 NoteListDTO.model_validate(note, from_attributes=True).model_copy(
-                    update={"tag_list": tag_map.get(note.id, [])}
+                    update={
+                        "tag_list": tag_map.get(note.id, []),
+                        # 列表只返回单行摘要，避免网页端为了展示预览逐条请求详情。
+                        "content_preview": self._history_content_preview(note.content),
+                    }
                 )
                 for note in notes
             ],
@@ -85,6 +92,13 @@ class NoteService:
             session.add(note)
             await session.flush()
             await self._replace_tag_relations(session, note.id, tag_ids)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.NOTE,
+                note.id,
+                user_id,
+                SourceService.collect_reference_urls(content=note.content),
+                session=session,
+            )
         return note.id
 
     async def detail(self, note_id: int) -> NoteDTO:
@@ -137,6 +151,13 @@ class NoteService:
             if tag_ids is not None:
                 await self._replace_tag_relations(session, note.id, tag_ids)
             await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.NOTE,
+                note.id,
+                note.user_id,
+                SourceService.collect_reference_urls(content=note.content),
+                session=session,
+            )
 
     async def list_history(self, note_id: int, current: int, size: int) -> dict[str, int | list[NoteHistoryListDTO]]:
         """
@@ -209,6 +230,13 @@ class NoteService:
             session.add(note)
             await self._replace_tag_relations(session, note.id, tag_ids)
             await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.NOTE,
+                note.id,
+                note.user_id,
+                SourceService.collect_reference_urls(content=note.content),
+                session=session,
+            )
 
     async def delete_history(self, note_id: int, history_id: int) -> None:
         """
@@ -221,6 +249,12 @@ class NoteService:
         note = await self._get_owned_note(note_id)
         history = await self._get_owned_history(note.id, history_id, note.user_id)
         async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.NOTE_HISTORY,
+                history.id,
+                note.user_id,
+                session=session,
+            )
             await session.delete(history)
             await session.flush()
 
@@ -281,11 +315,36 @@ class NoteService:
         """
         user_id = ContextVars.token_user_id.get()
         async with db.atomic() as session:
+            history_ids = list(
+                (
+                    await session.execute(
+                        select(NoteHistory.id).where(
+                            NoteHistory.note_id == note_id,
+                            NoteHistory.user_id == user_id,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
             result = await session.execute(
                 delete(Note).where(Note.id == note_id, Note.user_id == user_id, Note.is_deleted.is_(True))
             )
             if result.rowcount == 0:
                 raise MyException(ErrorCode.DATA_NOT_EXISTS)
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.NOTE,
+                note_id,
+                user_id,
+                session=session,
+            )
+            for history_id in history_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.NOTE_HISTORY,
+                    history_id,
+                    user_id,
+                    session=session,
+                )
 
     async def _get_owned_note(self, note_id: int, is_deleted: bool | None = None) -> Note:
         """
@@ -352,18 +411,31 @@ class NoteService:
                 latest.content = note.content
                 latest.folder_id = note.folder_id
                 latest.tag_ids = list(tag_ids)
+                await self.source_service.sync_owner_references(
+                    SourceOwnerTypeEnum.NOTE_HISTORY,
+                    latest.id,
+                    note.user_id,
+                    SourceService.collect_reference_urls(content=latest.content),
+                    session=session,
+                )
                 return
-        session.add(
-            NoteHistory(
-                note_id=note.id,
-                user_id=note.user_id,
-                title=note.title,
-                content=note.content,
-                folder_id=note.folder_id,
-                tag_ids=list(tag_ids),
-            )
+        history = NoteHistory(
+            note_id=note.id,
+            user_id=note.user_id,
+            title=note.title,
+            content=note.content,
+            folder_id=note.folder_id,
+            tag_ids=list(tag_ids),
         )
+        session.add(history)
         await session.flush()
+        await self.source_service.sync_owner_references(
+            SourceOwnerTypeEnum.NOTE_HISTORY,
+            history.id,
+            note.user_id,
+            SourceService.collect_reference_urls(content=history.content),
+            session=session,
+        )
         old_ids = (
             await session.scalars(
                 select(NoteHistory.id)
@@ -373,6 +445,13 @@ class NoteService:
             )
         ).all()
         if old_ids:
+            for history_id in old_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.NOTE_HISTORY,
+                    history_id,
+                    note.user_id,
+                    session=session,
+                )
             await session.execute(delete(NoteHistory).where(NoteHistory.id.in_(old_ids)))
 
     async def _get_note_tag_ids(self, note_id: int) -> list[int]:

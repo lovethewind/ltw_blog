@@ -166,6 +166,7 @@ logs
 tests
 docs
 nacos-data
+.superpowers
 AGENTS.md
 CLAUDE.md
 .claude

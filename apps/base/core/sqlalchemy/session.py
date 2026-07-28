@@ -1,9 +1,45 @@
 from contextlib import asynccontextmanager
-from typing import Any, AsyncGenerator
+from typing import Any, AsyncGenerator, Mapping
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from apps.base.core.depend_inject import Component, GetBean, RefreshScope, Value, container
+
+
+def build_sqlalchemy_url(config: Mapping[str, Any]) -> str:
+    """
+    从 SQLAlchemy 配置构建异步连接字符串。
+
+    :param config: SQLAlchemy 数据库配置。
+    :return: SQLAlchemy 异步连接字符串。
+    :raises ValueError: 数据库连接配置缺失或格式不支持时抛出。
+    """
+    url = config.get("url") or config.get("database_url")
+    if isinstance(url, str) and url:
+        return _normalize_connection_url(url)
+
+    connections = config.get("connections") or {}
+    connection_name = config.get("apps", {}).get("models", {}).get("default_connection") or "default"
+    connection = connections.get(connection_name)
+    if not connection:
+        raise ValueError(f"缺少数据库连接配置: {connection_name}")
+    if isinstance(connection, str):
+        return _normalize_connection_url(connection)
+    raise ValueError(f"不支持的数据库连接配置: {connection_name}")
+
+
+def _normalize_connection_url(connection: str) -> str:
+    """
+    规范化连接字符串为 SQLAlchemy 异步驱动格式。
+
+    :param connection: 原始连接字符串。
+    :return: SQLAlchemy 异步连接字符串。
+    """
+    if connection.startswith("mysql://"):
+        return connection.replace("mysql://", "mysql+asyncmy://", 1)
+    if connection.startswith("mysql+aiomysql://"):
+        return connection.replace("mysql+aiomysql://", "mysql+asyncmy://", 1)
+    return connection
 
 
 @Component()
@@ -43,7 +79,7 @@ class SqlAlchemySessionManager:
 
         :return: URL、Engine 参数、Session 参数。
         """
-        sqlalchemy_url = self._build_sqlalchemy_url(self.config)
+        sqlalchemy_url = build_sqlalchemy_url(self.config)
         engine_options = self._collect_options(self.config, self._ENGINE_OPTION_KEYS, ("engine", "engine_options"))
         session_options = self._collect_options(self.config, self._SESSION_OPTION_KEYS, ("session", "session_options"))
         engine_options.setdefault("pool_pre_ping", True)
@@ -71,49 +107,6 @@ class SqlAlchemySessionManager:
                 {key: nested_config[key] for key in keys if key in nested_config and nested_config[key] is not None}
             )
         return options
-
-    def _build_sqlalchemy_url(self, config: dict[str, Any]) -> str:
-        """
-        从 SQLAlchemy 配置构建异步连接字符串。
-
-        :param config: SQLAlchemy 数据库配置。
-        :return: SQLAlchemy 异步连接字符串。
-        :raises ValueError: 数据库连接配置缺失或格式不支持时抛出。
-        """
-        url = config.get("url") or config.get("database_url")
-        if isinstance(url, str) and url:
-            return self._normalize_connection_url(url)
-
-        connections = config.get("connections") or {}
-        connection_name = self._get_default_connection_name(config)
-        connection = connections.get(connection_name)
-        if not connection:
-            raise ValueError(f"缺少数据库连接配置: {connection_name}")
-        if isinstance(connection, str):
-            return self._normalize_connection_url(connection)
-        raise ValueError(f"不支持的数据库连接配置: {connection_name}")
-
-    def _get_default_connection_name(self, config: dict[str, Any]) -> str:
-        """
-        获取默认数据库连接名称。
-
-        :param config: SQLAlchemy 数据库配置。
-        :return: 默认连接名称。
-        """
-        return config.get("apps", {}).get("models", {}).get("default_connection") or "default"
-
-    def _normalize_connection_url(self, connection: str) -> str:
-        """
-        规范化连接字符串为 SQLAlchemy 异步驱动格式。
-
-        :param connection: 原始连接字符串。
-        :return: SQLAlchemy 异步连接字符串。
-        """
-        if connection.startswith("mysql://"):
-            return connection.replace("mysql://", "mysql+asyncmy://", 1)
-        if connection.startswith("mysql+aiomysql://"):
-            return connection.replace("mysql+aiomysql://", "mysql+asyncmy://", 1)
-        return connection
 
     def get_session_factory(self) -> async_sessionmaker[AsyncSession]:
         """

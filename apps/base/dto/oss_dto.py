@@ -13,3 +13,4 @@ class SignatureResultDTO(BaseDTO):
     content_disposition: str
     content_type: str
     signed_headers: dict[str, str] = Field(default_factory=dict)
+    source_id: int | None = None

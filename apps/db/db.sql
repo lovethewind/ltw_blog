@@ -11,9 +11,9 @@ create table t_user
     nickname        varchar(20)  not null comment '昵称',
     gender          int          not null default 0 comment '性别(0:保密 1:男 2:女)',
     avatar          varchar(512) not null comment '头像',
-    email           varchar(50) unique comment '邮箱',
+    email           varchar(128) unique comment '邮箱',
     mobile          varchar(20) unique comment '手机号',
-    wechat          varchar(50) unique comment '微信号',
+    wechat          varchar(128) unique comment '微信号',
     register_time   datetime     not null comment '注册时间',
     last_login_time datetime comment '最后登录时间',
     last_login_ip   varchar(20)  not null default '' comment '最后登录IP',
@@ -52,7 +52,7 @@ create table t_user_settings
 (
     id            bigint primary key comment '记录id',
     user_id       bigint        not null comment '用户id',
-    setting_key   varchar(50)   not null comment '设置键',
+    setting_key   varchar(100)  not null comment '设置键',
     setting_value varchar(1000) not null comment '设置值',
     create_time   datetime      not null comment '创建时间',
     update_time   datetime      not null comment '更新时间',
@@ -121,7 +121,7 @@ create table t_article
     category_id  bigint       not null comment '分类id',
     tag_list     json         not null comment '标签列表',
     attach_list  json         not null comment '附件列表',
-    content      longtext     not null comment '内容',
+    content      mediumtext   not null comment '内容',
     is_markdown  bool         not null default false comment '是否是Markdown格式',
     is_original  bool         not null default true comment '是否是原创',
     original_url varchar(512) not null default '' comment '原文链接',
@@ -331,14 +331,113 @@ create table t_website_category
 
 create table t_source
 (
+    id           bigint primary key comment '记录id',
+    user_id      bigint       not null comment '用户id',
+    url          varchar(256) not null comment 'url',
+    object_key   varchar(512) comment 'OSS 对象路径',
+    source_type  varchar(32)  not null default 'other' comment '资源类型',
+    status       varchar(32)  not null default 'pending' comment '资源状态',
+    delete_after datetime comment '允许物理删除时间',
+    is_deleted   bool         not null default false comment '是否已删除(实现逻辑删除)',
+    create_time  datetime     not null comment '创建时间',
+    update_time  datetime     not null comment '更新时间',
+    index idx_user_id_url (user_id, url),
+    index idx_source_user_object_key (user_id, object_key),
+    index idx_source_cleanup (status, delete_after, create_time)
+) comment '资源表';
+
+create table t_source_reference
+(
+    id             bigint primary key comment '主键',
+    source_id      bigint      not null comment '资源 ID',
+    owner_type     varchar(32) not null comment '业务对象类型',
+    owner_id       bigint      not null comment '业务对象 ID',
+    reference_type varchar(32) not null comment '引用类型',
+    create_time    datetime    not null comment '创建时间',
+    update_time    datetime    not null comment '更新时间',
+    unique index uk_source_reference_owner (source_id, owner_type, owner_id, reference_type),
+    index idx_source_reference_owner (owner_type, owner_id),
+    index idx_source_reference_source (source_id)
+) comment '资源引用表';
+
+create table t_note_folder
+(
+    id              bigint primary key comment '记录id',
+    user_id         bigint       not null comment '用户 ID',
+    client_id       varchar(64)  not null comment '客户端幂等 ID',
+    parent_id       bigint comment '父文件夹 ID',
+    name            varchar(100) not null comment '文件夹名称',
+    sort_order      int          not null default 0 comment '排序',
+    is_deleted      bool         not null default false comment '是否在回收站',
+    deleted_time    datetime comment '删除时间',
+    deleted_root_id bigint comment '删除操作的根文件夹 ID',
+    create_time     datetime     not null comment '创建时间',
+    update_time     datetime     not null comment '更新时间',
+    unique index uk_note_folder_user_parent_name (user_id, parent_id, name),
+    unique index uk_note_folder_user_client (user_id, client_id),
+    index idx_note_folder_user_tree (user_id, is_deleted, parent_id, sort_order, id),
+    index fk_note_folder_parent_id (parent_id)
+) comment '私人笔记文件夹表';
+
+create table t_note_tag
+(
     id          bigint primary key comment '记录id',
-    user_id     bigint       not null comment '用户id',
-    url         varchar(256) not null comment 'url',
-    is_deleted  bool         not null default false comment '是否已删除(实现逻辑删除)',
+    user_id     bigint      not null comment '用户 ID',
+    client_id   varchar(64) not null comment '客户端幂等 ID',
+    name        varchar(50) not null comment '标签名称',
+    create_time datetime    not null comment '创建时间',
+    update_time datetime    not null comment '更新时间',
+    unique index uk_note_tag_user_name (user_id, name),
+    unique index uk_note_tag_user_client (user_id, client_id)
+) comment '私人笔记标签表';
+
+create table t_note
+(
+    id                   bigint primary key comment '记录id',
+    user_id              bigint       not null comment '用户 ID',
+    client_id            varchar(64)  not null comment '客户端幂等 ID',
+    folder_id            bigint comment '文件夹 ID',
+    title                varchar(100) not null default '无标题笔记' comment '标题',
+    content              mediumtext   not null comment 'Markdown 内容',
+    is_pinned            bool         not null default false comment '是否置顶',
+    is_deleted           bool         not null default false comment '是否在回收站',
+    deleted_time         datetime comment '删除时间',
+    deleted_by_folder_id bigint comment '随文件夹删除的根文件夹 ID',
+    create_time          datetime     not null comment '创建时间',
+    update_time          datetime     not null comment '更新时间',
+    unique index uk_note_user_client (user_id, client_id),
+    index idx_note_user_list (user_id, is_deleted, is_pinned, update_time, id),
+    index fk_note_folder_id (folder_id),
+    index fk_note_deleted_by_folder_id (deleted_by_folder_id)
+) comment '私人笔记表';
+
+create table t_note_tag_relation
+(
+    id          bigint primary key comment '记录id',
+    note_id     bigint   not null comment '笔记 ID',
+    tag_id      bigint   not null comment '标签 ID',
+    create_time datetime not null comment '创建时间',
+    update_time datetime not null comment '更新时间',
+    unique index uk_note_tag_relation_note_tag (note_id, tag_id),
+    index fk_note_tag_relation_tag_id (tag_id)
+) comment '私人笔记标签关联表';
+
+create table t_note_history
+(
+    id          bigint primary key comment '记录id',
+    note_id     bigint       not null comment '笔记 ID',
+    user_id     bigint       not null comment '用户 ID',
+    client_id   varchar(64)  not null comment '客户端幂等 ID',
+    title       varchar(100) not null comment '历史标题',
+    content     mediumtext   not null comment '历史 Markdown 内容',
+    folder_id   bigint comment '历史文件夹 ID',
+    tag_ids     json         not null comment '历史标签 ID 列表',
     create_time datetime     not null comment '创建时间',
     update_time datetime     not null comment '更新时间',
-    index idx_user_id_url (user_id, url)
-) comment '资源表';
+    unique index uk_note_history_user_client (user_id, client_id),
+    index idx_note_history_note_time (note_id, create_time, id),
+    index idx_note_history_user (user_id, note_id)
+) comment '私人笔记历史版本表';
 
 create table t_notice
 (
@@ -392,7 +491,7 @@ create table t_chat_message
     conversation_id varchar(64)    not null comment '会话id',
     content         varchar(10000) not null comment '消息内容',
     message_type    int            not null comment '消息类型 1: 系统 2: 文本 3:图片 4：语言 5:视频 6:文件 7:回复 8: @用户',
-    attach          json comment '附件列表',
+    attach          json           not null default (json_array()) comment '附件列表',
     read_list       json           not null comment '已读用户列表',
     delete_list     json           not null comment '已删除用户列表',
     create_time     datetime       not null comment '创建时间',

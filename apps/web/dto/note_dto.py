@@ -28,6 +28,7 @@ class NoteListDTO(BaseDTO):
 
     id: int
     title: str
+    content_preview: str = ""
     folder_id: int | None
     tag_list: list[NoteTagDTO] = Field(default_factory=list)
     is_pinned: bool

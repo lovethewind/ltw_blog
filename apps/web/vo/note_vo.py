@@ -1,6 +1,7 @@
 from pydantic import Field, field_validator
 
 from apps.web.vo.base_vo import BaseVO
+from apps.web.vo.note_content import NoteContent
 
 
 class NoteQueryVO(BaseVO):
@@ -17,7 +18,7 @@ class NoteCreateVO(BaseVO):
     """笔记创建参数。"""
 
     title: str | None = Field(default=None, max_length=100)
-    content: str = ""
+    content: NoteContent = ""
     folder_id: int | None = None
     tag_ids: list[int] = Field(default_factory=list)
 
@@ -26,7 +27,7 @@ class NoteUpdateVO(BaseVO):
     """笔记更新参数。"""
 
     title: str | None = Field(default=None, max_length=100)
-    content: str | None = None
+    content: NoteContent | None = None
     folder_id: int | None = None
     tag_ids: list[int] | None = None
 

@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Boolean, Integer
+from sqlalchemy import BigInteger, Boolean, Index, Integer
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -10,7 +10,10 @@ class Action(BaseModel):
     """
 
     __tablename__ = "t_action"
-    __table_args__ = {"comment": "行为表"}
+    __table_args__ = (
+        Index("idx_user_id_together", "user_id", "obj_id", "obj_type", "action_type"),
+        {"comment": "行为表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     obj_id: Mapped[int] = mapped_column(BigInteger, comment="对象id")
@@ -25,7 +28,10 @@ class ActionCount(BaseModel):
     """
 
     __tablename__ = "t_action_count"
-    __table_args__ = {"comment": "行为统计表"}
+    __table_args__ = (
+        Index("idx_obj_id_together", "obj_id", "obj_type", "action_type"),
+        {"comment": "行为统计表"},
+    )
 
     obj_id: Mapped[int] = mapped_column(BigInteger, comment="对象id")
     obj_type: Mapped[int] = mapped_column(Integer, comment="对象类型 1:文章 2:评论 3:用户")

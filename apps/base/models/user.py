@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -26,10 +26,10 @@ class User(BaseModel):
     wechat: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True, comment="微信号")
     register_time: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, comment="注册时间")
     last_login_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, comment="最后登录时间")
-    last_login_ip: Mapped[str | None] = mapped_column(String(20), nullable=True, comment="最后登录IP")
-    summary: Mapped[str | None] = mapped_column(String(100), nullable=True, comment="个性签名")
-    background: Mapped[str | None] = mapped_column(String(512), nullable=True, comment="个人中心背景图")
-    address: Mapped[str | None] = mapped_column(String(100), nullable=True, comment="地址")
+    last_login_ip: Mapped[str] = mapped_column(String(20), default="", comment="最后登录IP")
+    summary: Mapped[str] = mapped_column(String(100), default="", comment="个性签名")
+    background: Mapped[str] = mapped_column(String(512), default="", comment="个人中心背景图")
+    address: Mapped[str] = mapped_column(String(100), default="", comment="地址")
     is_official: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否是官方用户")
 
 
@@ -39,7 +39,10 @@ class UserRestriction(BaseModel):
     """
 
     __tablename__ = "t_user_restriction"
-    __table_args__ = {"comment": "用户限制表"}
+    __table_args__ = (
+        Index("idx_user_id_is_cancel", "user_id", "is_cancel"),
+        {"comment": "用户限制表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     restrict_type: Mapped[int] = mapped_column(Integer, comment="限制类型(1:封禁 2:禁言)")
@@ -58,7 +61,10 @@ class UserSettings(BaseModel):
     """
 
     __tablename__ = "t_user_settings"
-    __table_args__ = {"comment": "用户设置表"}
+    __table_args__ = (
+        Index("idx_user_id_setting_key", "user_id", "setting_key"),
+        {"comment": "用户设置表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     setting_key: Mapped[str] = mapped_column(String(100), comment="设置键")
@@ -75,7 +81,7 @@ class Role(BaseModel):
 
     code: Mapped[str] = mapped_column(String(20), unique=True, comment="角色标识")
     name: Mapped[str] = mapped_column(String(20), comment="角色名称")
-    description: Mapped[str | None] = mapped_column(String(128), nullable=True, comment="角色描述")
+    description: Mapped[str] = mapped_column(String(128), default="", comment="角色描述")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, comment="是否激活")
 
 
@@ -85,7 +91,10 @@ class UserRole(BaseModel):
     """
 
     __tablename__ = "t_user_role"
-    __table_args__ = {"comment": "用户角色表"}
+    __table_args__ = (
+        Index("unique_user_role_id", "user_id", "role_id", unique=True),
+        {"comment": "用户角色表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     role_id: Mapped[int] = mapped_column(BigInteger, comment="角色id")
@@ -100,13 +109,13 @@ class Menu(BaseModel):
     __table_args__ = {"comment": "菜单表"}
 
     parent_id: Mapped[int] = mapped_column(BigInteger, comment="所属上级")
-    code: Mapped[str] = mapped_column(String(50), unique=True, comment="权限标识")
+    code: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True, comment="权限标识")
     name: Mapped[str] = mapped_column(String(20), comment="名称")
     menu_type: Mapped[int] = mapped_column(Integer, comment="类型(0:目录 1:菜单 2:按钮[权限])")
-    route_name: Mapped[str | None] = mapped_column(String(20), nullable=True, comment="路由名")
-    path: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="路由地址")
-    component: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="组件路径")
-    icon: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="图标")
+    route_name: Mapped[str] = mapped_column(String(20), default="", comment="路由名")
+    path: Mapped[str] = mapped_column(String(50), default="", comment="路由地址")
+    component: Mapped[str] = mapped_column(String(50), default="", comment="组件路径")
+    icon: Mapped[str] = mapped_column(String(50), default="", comment="图标")
     hidden: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否隐藏")
     always_show: Mapped[bool] = mapped_column(Boolean, default=False, comment="总是层级显示")
     is_out_link: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否是外链")
@@ -120,7 +129,10 @@ class RoleMenu(BaseModel):
     """
 
     __tablename__ = "t_role_menu"
-    __table_args__ = {"comment": "角色菜单表"}
+    __table_args__ = (
+        Index("unique_role_menu_id", "role_id", "menu_id", unique=True),
+        {"comment": "角色菜单表"},
+    )
 
     role_id: Mapped[int] = mapped_column(BigInteger, comment="角色id")
     menu_id: Mapped[int] = mapped_column(BigInteger, comment="权限(菜单)id")

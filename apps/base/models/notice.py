@@ -1,4 +1,5 @@
-from sqlalchemy import JSON, BigInteger, Boolean, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, Index, Integer, String
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -11,11 +12,14 @@ class Notice(BaseModel):
     """
 
     __tablename__ = "t_notice"
-    __table_args__ = {"comment": "通知消息表"}
+    __table_args__ = (
+        Index("idx_user_id_notice_type", "user_id", "notice_type"),
+        {"comment": "通知消息表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     title: Mapped[str] = mapped_column(String(255), comment="标题")
-    content: Mapped[str] = mapped_column(Text, default="", comment="内容")
+    content: Mapped[str] = mapped_column(MEDIUMTEXT, default="", comment="内容")
     notice_type: Mapped[int] = mapped_column(Integer, default=NoticeTypeEnum.SYSTEM.value, comment="消息类型")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否已读")
     detail: Mapped[dict] = mapped_column(JSON, default=dict, comment="详情")

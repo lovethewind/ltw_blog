@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -19,7 +19,10 @@ class Contact(BaseModel):
     """
 
     __tablename__ = "t_contact"
-    __table_args__ = {"comment": "联系人表"}
+    __table_args__ = (
+        Index("idx_user_id_contact_type", "user_id", "contact_type"),
+        {"comment": "联系人表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     contact_id: Mapped[int] = mapped_column(BigInteger, comment="联系人id")
@@ -32,7 +35,10 @@ class Conversation(BaseModel):
     """
 
     __tablename__ = "t_conversation"
-    __table_args__ = {"comment": "会话表"}
+    __table_args__ = (
+        Index("idx_user_id_is_clear", "user_id", "is_clear"),
+        {"comment": "会话表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     contact_id: Mapped[int] = mapped_column(BigInteger, comment="联系人id")
@@ -52,7 +58,11 @@ class ChatMessage(BaseModel):
     """
 
     __tablename__ = "t_chat_message"
-    __table_args__ = {"comment": "聊天消息表"}
+    __table_args__ = (
+        Index("idx_user_id_conversation_id", "user_id", "conversation_id"),
+        Index("idx_conversation_id_create_time", "conversation_id", "create_time"),
+        {"comment": "聊天消息表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     contact_id: Mapped[int] = mapped_column(BigInteger, comment="联系人id")
@@ -71,7 +81,10 @@ class ChatGroup(BaseModel):
     """
 
     __tablename__ = "t_chat_group"
-    __table_args__ = {"comment": "群组表"}
+    __table_args__ = (
+        Index("idx_user_id", "user_id"),
+        {"comment": "群组表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="群主id")
     name: Mapped[str] = mapped_column(String(32), comment="群名称")
@@ -87,7 +100,10 @@ class ChatGroupMember(BaseModel):
     """
 
     __tablename__ = "t_chat_group_member"
-    __table_args__ = {"comment": "群成员表"}
+    __table_args__ = (
+        Index("idx_group_id_user_id", "group_id", "user_id"),
+        {"comment": "群成员表"},
+    )
 
     group_id: Mapped[int] = mapped_column(BigInteger, comment="群id")
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
@@ -103,7 +119,10 @@ class ContactApplyRecord(BaseModel):
     """
 
     __tablename__ = "t_contact_apply_record"
-    __table_args__ = {"comment": "好友申请记录表"}
+    __table_args__ = (
+        Index("idx_user_id_contact_id", "user_id", "contact_id"),
+        {"comment": "好友申请记录表"},
+    )
 
     user_id: Mapped[int] = mapped_column(BigInteger, comment="用户id")
     contact_id: Mapped[int] = mapped_column(BigInteger, comment="联系人id")

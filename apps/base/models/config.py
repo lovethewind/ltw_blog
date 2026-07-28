@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, String, Text
+from sqlalchemy import Boolean, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.base.core.sqlalchemy.base_model import BaseModel
@@ -10,7 +10,10 @@ class Config(BaseModel):
     """
 
     __tablename__ = "t_config"
-    __table_args__ = {"comment": "配置表"}
+    __table_args__ = (
+        Index("idx_name", "name"),
+        {"comment": "配置表"},
+    )
 
     name: Mapped[str] = mapped_column(String(50), comment="配置key")
     value: Mapped[str] = mapped_column(Text, comment="配置value")
