@@ -589,4 +589,4 @@ class NoteService:
         :param content: Markdown 正文。
         :return: 最长 120 个字符的单行摘要。
         """
-        return " ".join(content.split())[:120]
+        return " ".join(content[:480].split())[:120]
