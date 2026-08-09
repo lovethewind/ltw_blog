@@ -19,7 +19,7 @@ from apps.web.dao.article_dao import ArticleDao
 from apps.web.dao.user_dao import UserDao
 from apps.web.dto.article_dto import ArticleBaseInfoDTO, ArticleDTO
 from apps.web.dto.user_dto import UserBaseInfoDTO
-from apps.web.service.source_service import SourceService
+from apps.base.service.source_service import SourceService
 from apps.web.utils.redis_util import WebRedisUtil
 from apps.web.utils.ws_util import manager
 from apps.web.vo.article_vo import ArticleAddViewCountVO, ArticleQueryVO, ArticleUpdateVO, ArticleVO, OrderTypeEnum

@@ -42,7 +42,7 @@ from apps.web.dto.user_dto import (
     WechatScanResultDTO,
     WechatScanResultEnum,
 )
-from apps.web.service.source_service import SourceService
+from apps.base.service.source_service import SourceService
 from apps.web.utils.redis_util import WebRedisUtil
 from apps.web.utils.redis_util.wechat import WechatScanUpdateResult
 from apps.web.utils.token_util import TokenUtil

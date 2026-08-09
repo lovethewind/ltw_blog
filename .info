@@ -1,11 +1,11 @@
 {
   "project": "ltw-blog",
   "version": "0.0.1",
-  "generatedAt": "2026-08-09T16:51:24+08:00",
+  "generatedAt": "2026-08-09T23:36:35+08:00",
   "branch": "master",
-  "sourceCommit": "15f42768cd5afec1283b53168e1752ff9964bbcf",
-  "sourceCommitShort": "15f4276",
-  "sourceCommitTime": "2026-08-09T16:41:32+08:00",
-  "sourceCommitSubject": "fix:admin端添加用户报错",
+  "sourceCommit": "ae51351012079107e64c3b849a9ca2fbe6f86075",
+  "sourceCommitShort": "ae51351",
+  "sourceCommitTime": "2026-08-09T16:51:21+08:00",
+  "sourceCommitSubject": "fix:admin端添加用自动添加头像",
   "note": "pre-commit 生成；sourceCommit 为提交前 HEAD，不能表示本次提交自己的 hash。"
 }
