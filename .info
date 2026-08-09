@@ -1,11 +1,11 @@
 {
   "project": "ltw-blog",
   "version": "0.0.1",
-  "generatedAt": "2026-08-09T16:41:34+08:00",
+  "generatedAt": "2026-08-09T16:51:24+08:00",
   "branch": "master",
-  "sourceCommit": "b86dd0a936a88c5d532987d85ccec7192971b44c",
-  "sourceCommitShort": "b86dd0a",
-  "sourceCommitTime": "2026-08-09T12:24:20+08:00",
-  "sourceCommitSubject": "feat: 增加微信小程序注册登录",
+  "sourceCommit": "15f42768cd5afec1283b53168e1752ff9964bbcf",
+  "sourceCommitShort": "15f4276",
+  "sourceCommitTime": "2026-08-09T16:41:32+08:00",
+  "sourceCommitSubject": "fix:admin端添加用户报错",
   "note": "pre-commit 生成；sourceCommit 为提交前 HEAD，不能表示本次提交自己的 hash。"
 }

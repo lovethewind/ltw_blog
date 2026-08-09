@@ -22,6 +22,7 @@ from apps.base.enum.error_code import ErrorCode
 from apps.base.exception.my_exception import MyException
 from apps.base.models.user import User
 from apps.base.utils.encrypt_util import EncryptUtil
+from apps.base.utils.picture_util import PictureUtil
 
 
 @Component()
@@ -33,6 +34,7 @@ class AdminUserService:
     admin_user_dao: AdminUserDao = Autowired()
     admin_menu_service: AdminMenuService = Autowired()
     redis_util: AdminRedisUtil = Autowired()
+    picture_util: PictureUtil = Autowired()
 
     async def login(self, login_vo: AdminLoginVO) -> dict[str, str]:
         """
@@ -147,6 +149,8 @@ class AdminUserService:
         await self._check_unique_fields(data)
         data["password"] = EncryptUtil.encrypt(data["password"])
         data["uid"] = await self.redis_util.User.gen_uid()
+        if not data.get("avatar"):
+            data["avatar"] = await self.picture_util.get_random_avatar_url(only_thumb=True)
         user = await self.admin_user_dao.create_user(data, user_vo.role_ids)
         return self._dump_user(user, user_vo.role_ids)
 
