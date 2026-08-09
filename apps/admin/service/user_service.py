@@ -146,7 +146,7 @@ class AdminUserService:
         self._normalize_user_data(data)
         await self._check_unique_fields(data)
         data["password"] = EncryptUtil.encrypt(data["password"])
-        data["uid"] = self.redis_util.User.gen_uid()
+        data["uid"] = await self.redis_util.User.gen_uid()
         user = await self.admin_user_dao.create_user(data, user_vo.role_ids)
         return self._dump_user(user, user_vo.role_ids)
 
