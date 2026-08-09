@@ -27,6 +27,16 @@ class NoteController:
         ret = await self.note_service.list_notes(current, size, note_query_vo)
         return ResponseUtil.success(ret)
 
+    @router.delete("/note/recycle-bin", summary="清空私人笔记回收站")
+    async def clear_recycle_bin(self) -> Response:
+        """
+        永久删除当前用户回收站中的全部笔记、文件夹及历史版本。
+
+        :return: 统一成功响应。
+        """
+        await self.note_service.clear_recycle_bin()
+        return ResponseUtil.success()
+
     @router.post("/note", summary="创建私人笔记")
     async def add(self, note_create_vo: NoteCreateVO) -> Response:
         """

@@ -18,6 +18,7 @@ from apps.web.vo.user_vo import (
     LoginVO,
     RegisterVO,
     UserUpdateVO,
+    WechatAppletRegisterVO,
     WechatBindParamsVO,
 )
 
@@ -206,6 +207,13 @@ class UserController:
         ret = await self.user_service.wechat_register(register_vo)
         return ResponseUtil.success(ret)
 
+    @router.post("/common/wechat/appletRegister", summary="微信小程序直接注册")
+    @avoid_repeat_submit("微信小程序注册重复提交", renew=True)
+    async def wechat_applet_register(self, register_vo: WechatAppletRegisterVO):
+        """使用当前微信登录凭证直接注册并绑定站内账号。"""
+        ret = await self.user_service.wechat_applet_register(register_vo)
+        return ResponseUtil.success(ret)
+
     @router.get("/common/wechat/getWechatAppletCode/{code_type}", summary="获取微信小程序码")
     async def get_wechat_applet_code(self, code_type: WechatCodeTypeEnum):
         """
@@ -301,12 +309,12 @@ class UserController:
         ret = await self.user_service.get_wechat_user_info(code)
         return ResponseUtil.success(ret)
 
-    @router.post("/common/wechat/noteSession", summary="小程序获取私人笔记会话")
-    async def create_wechat_note_session(self, code: str = Body(embed=True)) -> Response:
-        """使用微信登录临时凭证创建私人笔记会话。
+    @router.post("/common/wechat/login", summary="微信登录获取站内令牌")
+    async def wechat_login(self, code: str = Body(embed=True)) -> Response:
+        """使用微信登录临时凭证创建普通站内登录令牌。
 
         :param code: 微信登录临时凭证。
         :return: 包含访问令牌的成功响应。
         """
-        ret = await self.user_service.create_wechat_applet_token(code)
+        ret = await self.user_service.create_wechat_login_token(code)
         return ResponseUtil.success(ret)

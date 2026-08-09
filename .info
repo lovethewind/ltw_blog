@@ -1,11 +1,11 @@
 {
   "project": "ltw-blog",
   "version": "0.0.1",
-  "generatedAt": "2026-08-02T15:11:40+08:00",
+  "generatedAt": "2026-08-09T12:24:20+08:00",
   "branch": "master",
-  "sourceCommit": "1cf611700e757e63dab6f973d805941bf6cddc83",
-  "sourceCommitShort": "1cf6117",
-  "sourceCommitTime": "2026-07-29T00:05:59+08:00",
-  "sourceCommitSubject": "feat: 添加http替换为https脚本",
+  "sourceCommit": "4661d2464b113a6d0872edbe5d41758449655155",
+  "sourceCommitShort": "4661d24",
+  "sourceCommitTime": "2026-08-09T12:24:05+08:00",
+  "sourceCommitSubject": "feat: 增加微信小程序注册登录",
   "note": "pre-commit 生成；sourceCommit 为提交前 HEAD，不能表示本次提交自己的 hash。"
 }

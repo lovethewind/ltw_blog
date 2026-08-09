@@ -59,6 +59,7 @@ from apps.web.vo.user_vo import (
     LoginVO,
     RegisterVO,
     UserUpdateVO,
+    WechatAppletRegisterVO,
     WechatBindParamsVO,
 )
 
@@ -928,6 +929,24 @@ class UserService:
             clear_tasks.append(self.redis_util.Wechat.delete_random_code_openid(wechat_bind_params_vo.old_code))
         await asyncio.gather(*clear_tasks)
 
+    async def _get_wechat_open_id(self, code: str) -> str:
+        """根据小程序登录凭证获取微信 openid。"""
+        open_id = await self.redis_util.Wechat.get_wechat_code_openid(code)
+        if not open_id:
+            open_id = await self.wechat_util.get_open_id(code)
+        if not open_id:
+            raise MyException(ErrorCode.PARAM_ERROR)
+        await self.redis_util.Wechat.save_wechat_code_openid(code, open_id)
+        return open_id
+
+    async def _get_wechat_user(self, code: str) -> User:
+        """根据小程序登录凭证获取已绑定的用户实体。"""
+        open_id = await self._get_wechat_open_id(code)
+        user = await db.model_first(select(User).where(User.wechat == open_id))
+        if not user:
+            raise MyException(ErrorCode.WECHAT_NOT_BIND)
+        return user
+
     async def get_wechat_user_info(self, code: str) -> UserBaseInfoDTO:
         """
         获取微信用户信息。
@@ -935,29 +954,43 @@ class UserService:
         :param code: 微信登录获取的 code。
         :return: 用户基础信息。
         """
-        await asyncio.sleep(1)
-        open_id = await self.redis_util.Wechat.get_wechat_code_openid(code)
-        if not open_id:
-            open_id = await self.wechat_util.get_open_id(code)
-        if not open_id:
-            raise MyException(ErrorCode.PARAM_ERROR)
-        await self.redis_util.Wechat.save_wechat_code_openid(code, open_id)
-        user = await db.model_first(select(User).where(User.wechat == open_id))
-        if not user:
-            raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
+        user = await self._get_wechat_user(code)
         dto = UserBaseInfoDTO.model_validate(user, from_attributes=True)
         return dto
 
-    async def create_wechat_applet_token(self, code: str) -> dict[str, str]:
-        """为已绑定微信的小程序用户签发站内访问令牌。
+    async def create_wechat_login_token(self, code: str) -> dict[str, str]:
+        """为已绑定微信的小程序用户签发普通站内登录令牌。
 
         :param code: 微信登录临时凭证。
-        :return: 包含站内访问令牌的响应数据。
+        :return: 包含普通站内登录令牌的响应数据。
         """
-        user = await self.get_wechat_user_info(code)
-        if user.id is None:
+        user = await self._get_wechat_user(code)
+        if user.id is None or not user.wechat:
             raise MyException(ErrorCode.ACCOUNT_NOT_EXIST)
-        return {"token": TokenUtil.create_token(user.id, user.nickname or f"wechat-{user.id}")}
+        return {"token": TokenUtil.create_token(user.id, user.username)}
+
+    async def wechat_applet_register(self, register_vo: WechatAppletRegisterVO) -> dict[str, str]:
+        """小程序直接创建账号并绑定当前微信。"""
+        request = ContextVars.request.get()
+        open_id = await self._get_wechat_open_id(register_vo.code)
+        user = User(wechat=open_id)
+        await self._fill_register_base_info(user, request, register_vo)
+        async with db.atomic() as session:
+            existing_user = await session.scalar(
+                select(User).where(or_(User.username == register_vo.username, User.wechat == open_id))
+            )
+            if existing_user:
+                if existing_user.wechat == open_id:
+                    raise MyException(ErrorCode.WECHAT_HAS_BIND)
+                raise MyException(ErrorCode.ACCOUNT_HAS_EXIST)
+            session.add(user)
+            try:
+                await session.flush()
+            except IntegrityError as e:
+                raise MyException(ErrorCode.ACCOUNT_HAS_EXIST) from e
+        await self.redis_util.Wechat.delete_random_code_openid(register_vo.code)
+        asyncio.create_task(self._send_notice(user))
+        return {"token": TokenUtil.create_token(user.id, user.username)}
 
     async def _send_notice(self, user: User):
         notice_dto = NoticeSaveDTO()

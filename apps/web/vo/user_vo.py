@@ -42,6 +42,19 @@ class RegisterVO(BaseVO):
         return f"user_register:{self.email}_{self.mobile}_{self.code}"
 
 
+class WechatAppletRegisterVO(BaseVO):
+    """小程序直接注册账号参数。"""
+
+    username: str = Field(min_length=3, max_length=20)
+    password: str = Field(pattern=r"^[a-zA-Z\d\W]{6,30}$")
+    nickname: str = Field(min_length=3, max_length=20)
+    code: str = Field(min_length=1, max_length=128)
+
+    @property
+    def biz_key(self) -> str:
+        return f"wechat_applet_register:{self.username}_{self.code}"
+
+
 class ForgetPasswordVO(BaseVO):
     email: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9+_.-]+[a-zA-Z0-9_-]@[A-Za-z0-9_-]+(\.[A-Za-z]+)+$")
     mobile: Optional[str] = Field(default=None, pattern=r"^1[345789][0-9]{9}$")

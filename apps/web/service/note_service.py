@@ -346,6 +346,58 @@ class NoteService:
                     session=session,
                 )
 
+    async def clear_recycle_bin(self) -> None:
+        """
+        永久清空当前用户回收站中的全部笔记、文件夹和历史版本。
+
+        资源引用先解除，再删除业务记录，确保清空回收站不会遗留正文或历史版本引用。
+
+        :return: None。
+        """
+        user_id = ContextVars.token_user_id.get()
+        async with db.atomic() as session:
+            note_ids = list(
+                (await session.execute(select(Note.id).where(Note.user_id == user_id, Note.is_deleted.is_(True))))
+                .scalars()
+                .all()
+            )
+            history_ids = list(
+                (
+                    await session.execute(
+                        select(NoteHistory.id).where(
+                            NoteHistory.user_id == user_id,
+                            NoteHistory.note_id.in_(note_ids),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+                if note_ids
+                else []
+            )
+            for note_id in note_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.NOTE,
+                    note_id,
+                    user_id,
+                    session=session,
+                )
+            for history_id in history_ids:
+                await self.source_service.remove_owner_references(
+                    SourceOwnerTypeEnum.NOTE_HISTORY,
+                    history_id,
+                    user_id,
+                    session=session,
+                )
+            if note_ids:
+                await session.execute(delete(NoteTagRelation).where(NoteTagRelation.note_id.in_(note_ids)))
+                if history_ids:
+                    await session.execute(delete(NoteHistory).where(NoteHistory.id.in_(history_ids)))
+                await session.execute(delete(Note).where(Note.user_id == user_id, Note.is_deleted.is_(True)))
+            await session.execute(
+                delete(NoteFolder).where(NoteFolder.user_id == user_id, NoteFolder.is_deleted.is_(True))
+            )
+
     async def _get_owned_note(self, note_id: int, is_deleted: bool | None = None) -> Note:
         """
         获取属于当前用户的笔记，不存在时抛出异常。
