@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.admin.dao.base_dao import _create, _delete, _paginate, _update
 from apps.base.core.depend_inject import Component
@@ -52,30 +53,35 @@ class AdminPictureDao:
         """
         return await db.model_first(select(Picture).where(Picture.id == picture_id))
 
-    async def create_picture(self, data: dict[str, Any]) -> Picture:
+    async def create_picture(self, data: dict[str, Any], session: AsyncSession | None = None) -> Picture:
         """
         创建图片。
 
         :param data: 图片数据。
+        :param session: 可复用的数据库会话。
         :return: 图片对象。
         """
-        return await _create(Picture, data)
+        return await _create(Picture, data, session=session)
 
-    async def update_picture(self, picture: Picture, data: dict[str, Any]) -> Picture:
+    async def update_picture(
+        self, picture: Picture, data: dict[str, Any], session: AsyncSession | None = None
+    ) -> Picture:
         """
         更新图片。
 
         :param picture: 图片对象。
         :param data: 更新数据。
+        :param session: 可复用的数据库会话。
         :return: 图片对象。
         """
-        return await _update(picture, data)
+        return await _update(picture, data, session=session)
 
-    async def delete_picture(self, picture_id: int) -> None:
+    async def delete_picture(self, picture_id: int, session: AsyncSession | None = None) -> None:
         """
         删除图片。
 
         :param picture_id: 图片 ID。
+        :param session: 可复用的数据库会话。
         :return: None。
         """
-        await _delete(Picture, picture_id)
+        await _delete(Picture, picture_id, session=session)

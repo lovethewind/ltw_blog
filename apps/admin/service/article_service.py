@@ -10,10 +10,13 @@ from apps.admin.vo.article_vo import (
     AdminArticleUpdateVO,
 )
 from apps.base.core.depend_inject import Autowired, Component
+from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.article import Article
 from apps.base.models.user import User
+from apps.base.service.source_service import SourceService
 
 
 @Component()
@@ -21,6 +24,7 @@ class AdminArticleService(AdminBaseService):
     """后台文章服务。"""
 
     admin_article_dao: AdminArticleDao = Autowired()
+    source_service: SourceService = Autowired()
 
     async def list_articles(self, query_vo: AdminArticleQueryVO) -> dict:
         """
@@ -86,7 +90,15 @@ class AdminArticleService(AdminBaseService):
         data = article_vo.model_dump(exclude_none=True)
         self._normalize_article_data(data)
         self._fill_thumbnail_url(data, "cover", "cover_thumb")
-        article = await self.admin_article_dao.create_article(data)
+        async with db.atomic() as session:
+            article = await self.admin_article_dao.create_article(data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                article.user_id,
+                self._article_references(article),
+                session=session,
+            )
         return AdminArticleDTO.model_validate(article)
 
     async def update_article(self, article_id: int, article_vo: AdminArticleUpdateVO) -> AdminArticleDTO:
@@ -106,7 +118,15 @@ class AdminArticleService(AdminBaseService):
         self._fill_thumbnail_url(data, "cover", "cover_thumb")
         if "recommend_weight" in data:
             data["recommend_score"] = article.recommend_score - article.recommend_weight + int(data["recommend_weight"])
-        article = await self.admin_article_dao.update_article(article, data)
+        async with db.atomic() as session:
+            article = await self.admin_article_dao.update_article(article, data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                article.user_id,
+                self._article_references(article),
+                session=session,
+            )
         return AdminArticleDTO.model_validate(article)
 
     async def update_article_status(self, article_id: int, status_vo: AdminArticleStatusVO) -> AdminArticleDTO:
@@ -135,7 +155,14 @@ class AdminArticleService(AdminBaseService):
         article = await self.admin_article_dao.get_article_by_id(article_id)
         if not article:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
-        await self.admin_article_dao.delete_article(article_id)
+        async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.ARTICLE,
+                article.id,
+                article.user_id,
+                session=session,
+            )
+            await self.admin_article_dao.delete_article(article_id, session=session)
 
     def _normalize_article_data(self, data: dict[str, object]) -> None:
         """
@@ -150,3 +177,24 @@ class AdminArticleService(AdminBaseService):
         for field in ("tag_list", "attach_list"):
             if field in data and data[field] is None:
                 data[field] = []
+
+    @staticmethod
+    def _article_references(article: Article) -> dict[str, set[str]]:
+        """
+        汇总文章正文、封面和附件资源。
+
+        :param article: 文章模型。
+        :return: 引用类型到 URL 集合的映射。
+        """
+        attachment_urls = {
+            str(item.get("url") or "").strip()
+            for item in (article.attach_list or [])
+            if isinstance(item, dict) and item.get("url")
+        }
+        return SourceService.collect_reference_urls(
+            content=article.content,
+            explicit_references={
+                "cover": [article.cover, article.cover_thumb],
+                "attachment": attachment_urls,
+            },
+        )

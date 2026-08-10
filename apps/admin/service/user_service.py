@@ -19,8 +19,10 @@ from apps.admin.vo.user_vo import (
 from apps.base.core.depend_inject import Autowired, Component
 from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.user import User
+from apps.base.service.source_service import SourceService
 from apps.base.utils.encrypt_util import EncryptUtil
 from apps.base.utils.picture_util import PictureUtil
 
@@ -35,6 +37,7 @@ class AdminUserService:
     admin_menu_service: AdminMenuService = Autowired()
     redis_util: AdminRedisUtil = Autowired()
     picture_util: PictureUtil = Autowired()
+    source_service: SourceService = Autowired()
 
     async def login(self, login_vo: AdminLoginVO) -> dict[str, str]:
         """
@@ -151,7 +154,19 @@ class AdminUserService:
         data["uid"] = await self.redis_util.User.gen_uid()
         if not data.get("avatar"):
             data["avatar"] = await self.picture_util.get_random_avatar_url(only_thumb=True)
-        user = await self.admin_user_dao.create_user(data, user_vo.role_ids)
+        source_user_id = AdminContextVars.token_user_id.get()
+        async with db.atomic() as session:
+            user = await self.admin_user_dao.create_user(data, user_vo.role_ids, session=session)
+            if source_user_id:
+                await self.source_service.sync_owner_references(
+                    SourceOwnerTypeEnum.USER_PROFILE,
+                    user.id,
+                    source_user_id,
+                    SourceService.collect_reference_urls(
+                        explicit_references={"avatar": [user.avatar], "background": [user.background]}
+                    ),
+                    session=session,
+                )
         return self._dump_user(user, user_vo.role_ids)
 
     async def update_user(self, user_id: int, user_vo: AdminUserUpdateVO) -> AdminUserDTO:
@@ -172,7 +187,18 @@ class AdminUserService:
         if data.get("password"):
             data["password"] = EncryptUtil.encrypt(data["password"])
         role_ids = user_vo.role_ids
-        user = await self.admin_user_dao.update_user(user, data, role_ids)
+        async with db.atomic() as session:
+            user = await self.admin_user_dao.update_user(user, data, role_ids, session=session)
+            if {"avatar", "background"} & data.keys():
+                await self.source_service.sync_owner_references(
+                    SourceOwnerTypeEnum.USER_PROFILE,
+                    user_id,
+                    user_id,
+                    SourceService.collect_reference_urls(
+                        explicit_references={"avatar": [user.avatar], "background": [user.background]}
+                    ),
+                    session=session,
+                )
         if role_ids is None:
             role_ids = await self.admin_user_dao.get_user_role_ids(user_id)
         return self._dump_user(user, role_ids)
@@ -191,7 +217,14 @@ class AdminUserService:
         user = await self.admin_user_dao.get_user_by_id(user_id)
         if not user:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
-        await self.admin_user_dao.delete_user(user_id)
+        async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.USER_PROFILE,
+                user.id,
+                user.id,
+                session=session,
+            )
+            await self.admin_user_dao.delete_user(user_id, session=session)
 
     async def get_user_role_ids(self, user_id: int) -> list[int]:
         """

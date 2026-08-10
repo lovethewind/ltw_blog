@@ -4,8 +4,11 @@ from apps.admin.service.base_service import AdminBaseService
 from apps.admin.vo.status_vo import AdminCheckStatusVO
 from apps.admin.vo.website_vo import AdminWebsiteCreateVO, AdminWebsiteQueryVO, AdminWebsiteUpdateVO
 from apps.base.core.depend_inject import Autowired, Component
+from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
+from apps.base.service.source_service import SourceService
 
 
 @Component()
@@ -13,6 +16,7 @@ class AdminWebsiteService(AdminBaseService):
     """后台网站导航服务。"""
 
     admin_website_dao: AdminWebsiteDao = Autowired()
+    source_service: SourceService = Autowired()
 
     async def list_websites(self, query_vo: AdminWebsiteQueryVO) -> dict:
         """
@@ -49,7 +53,15 @@ class AdminWebsiteService(AdminBaseService):
         """
         data = website_vo.model_dump(exclude_none=True)
         self._normalize_website_data(data)
-        website = await self.admin_website_dao.create_website(data)
+        async with db.atomic() as session:
+            website = await self.admin_website_dao.create_website(data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.WEBSITE,
+                website.id,
+                website.user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [website.cover]}),
+                session=session,
+            )
         return AdminWebsiteDTO.model_validate(website)
 
     async def update_website(self, website_id: int, website_vo: AdminWebsiteUpdateVO) -> AdminWebsiteDTO:
@@ -66,7 +78,15 @@ class AdminWebsiteService(AdminBaseService):
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
         data = website_vo.model_dump(exclude_none=True)
         self._normalize_website_data(data)
-        website = await self.admin_website_dao.update_website(website, data)
+        async with db.atomic() as session:
+            website = await self.admin_website_dao.update_website(website, data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.WEBSITE,
+                website.id,
+                website.user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [website.cover]}),
+                session=session,
+            )
         return AdminWebsiteDTO.model_validate(website)
 
     async def update_website_status(self, website_id: int, status_vo: AdminCheckStatusVO) -> AdminWebsiteDTO:
@@ -95,7 +115,14 @@ class AdminWebsiteService(AdminBaseService):
         website = await self.admin_website_dao.get_website_by_id(website_id)
         if not website:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
-        await self.admin_website_dao.delete_website(website_id)
+        async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.WEBSITE,
+                website.id,
+                website.user_id,
+                session=session,
+            )
+            await self.admin_website_dao.delete_website(website_id, session=session)
 
     def _normalize_website_data(self, data: dict[str, object]) -> None:
         """

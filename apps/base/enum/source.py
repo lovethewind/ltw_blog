@@ -18,3 +18,5 @@ class SourceOwnerTypeEnum(StrEnum):
     PICTURE = "picture"
     PICTURE_ALBUM = "picture_album"
     USER_PROFILE = "user_profile"
+    WEBSITE = "website"
+    LINK = "link"

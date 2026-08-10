@@ -20,6 +20,7 @@ from apps.base.exception.my_exception import MyException
 from apps.base.models.article import Article
 from apps.base.models.comment import Comment
 from apps.base.models.user import User, UserRestriction, UserSettings
+from apps.base.service.source_service import SourceService
 from apps.base.utils.desensitized_util import DesensitizedUtil
 from apps.base.utils.encrypt_util import EncryptUtil
 from apps.base.utils.ip_util import IpUtil
@@ -42,7 +43,6 @@ from apps.web.dto.user_dto import (
     WechatScanResultDTO,
     WechatScanResultEnum,
 )
-from apps.base.service.source_service import SourceService
 from apps.web.utils.redis_util import WebRedisUtil
 from apps.web.utils.redis_util.wechat import WechatScanUpdateResult
 from apps.web.utils.token_util import TokenUtil

@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.base.core.depend_inject import Component
 from apps.base.core.sqlalchemy.db_helper import db
@@ -110,53 +111,74 @@ class AdminUserDao:
             stmt = select(exists().where(column == value, User.id != exclude_user_id))
         return bool(await db.scalar(stmt))
 
-    async def create_user(self, data: dict[str, Any], role_ids: list[int]) -> User:
+    async def create_user(
+        self,
+        data: dict[str, Any],
+        role_ids: list[int],
+        session: AsyncSession | None = None,
+    ) -> User:
         """
         创建用户并保存角色关联。
 
         :param data: 用户数据。
         :param role_ids: 角色 ID 列表。
+        :param session: 可复用的数据库会话。
         :return: 用户对象。
         """
         user = User(**data)
-        async with db.atomic() as session:
-            session.add(user)
-            await session.flush()
-            if role_ids:
-                session.add_all([UserRole(user_id=user.id, role_id=role_id) for role_id in set(role_ids)])
-            await session.refresh(user)
+        if session is None:
+            async with db.atomic() as atomic_session:
+                return await self.create_user(data, role_ids, session=atomic_session)
+        session.add(user)
+        await session.flush()
+        if role_ids:
+            session.add_all([UserRole(user_id=user.id, role_id=role_id) for role_id in set(role_ids)])
+        await session.refresh(user)
         return user
 
-    async def update_user(self, user: User, data: dict[str, Any], role_ids: list[int] | None) -> User:
+    async def update_user(
+        self,
+        user: User,
+        data: dict[str, Any],
+        role_ids: list[int] | None,
+        session: AsyncSession | None = None,
+    ) -> User:
         """
         更新用户并按需保存角色关联。
 
         :param user: 用户对象。
         :param data: 用户数据。
         :param role_ids: 角色 ID 列表。
+        :param session: 可复用的数据库会话。
         :return: 用户对象。
         """
-        async with db.atomic() as session:
-            if data:
-                for key, value in data.items():
-                    setattr(user, key, value)
-                await session.execute(update(User).where(User.id == user.id).values(**data))
-            if role_ids is not None:
-                await session.execute(delete(UserRole).where(UserRole.user_id == user.id))
-                if role_ids:
-                    session.add_all([UserRole(user_id=user.id, role_id=role_id) for role_id in set(role_ids)])
+        if session is None:
+            async with db.atomic() as atomic_session:
+                return await self.update_user(user, data, role_ids, session=atomic_session)
+        if data:
+            for key, value in data.items():
+                setattr(user, key, value)
+            await session.execute(update(User).where(User.id == user.id).values(**data))
+        if role_ids is not None:
+            await session.execute(delete(UserRole).where(UserRole.user_id == user.id))
+            if role_ids:
+                session.add_all([UserRole(user_id=user.id, role_id=role_id) for role_id in set(role_ids)])
         return user
 
-    async def delete_user(self, user_id: int) -> None:
+    async def delete_user(self, user_id: int, session: AsyncSession | None = None) -> None:
         """
         删除用户及用户角色关联。
 
         :param user_id: 用户 ID。
+        :param session: 可复用的数据库会话。
         :return: None。
         """
-        async with db.atomic() as session:
-            await session.execute(delete(UserRole).where(UserRole.user_id == user_id))
-            await session.execute(delete(User).where(User.id == user_id))
+        if session is None:
+            async with db.atomic() as atomic_session:
+                await self.delete_user(user_id, session=atomic_session)
+            return
+        await session.execute(delete(UserRole).where(UserRole.user_id == user_id))
+        await session.execute(delete(User).where(User.id == user_id))
 
     async def get_user_role_ids(self, user_id: int) -> list[int]:
         """

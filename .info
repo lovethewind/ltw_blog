@@ -1,11 +1,11 @@
 {
   "project": "ltw-blog",
   "version": "0.0.1",
-  "generatedAt": "2026-08-09T23:36:35+08:00",
+  "generatedAt": "2026-08-10T09:25:13+08:00",
   "branch": "master",
-  "sourceCommit": "ae51351012079107e64c3b849a9ca2fbe6f86075",
-  "sourceCommitShort": "ae51351",
-  "sourceCommitTime": "2026-08-09T16:51:21+08:00",
-  "sourceCommitSubject": "fix:admin端添加用自动添加头像",
+  "sourceCommit": "67f6edf8b55161a11a6f8f2e19dc5d82f2fa012b",
+  "sourceCommitShort": "67f6edf",
+  "sourceCommitTime": "2026-08-09T23:36:32+08:00",
+  "sourceCommitSubject": "feat:增加抓取新闻文章功能;资源管理类移至base",
   "note": "pre-commit 生成；sourceCommit 为提交前 HEAD，不能表示本次提交自己的 hash。"
 }

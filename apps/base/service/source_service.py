@@ -40,6 +40,37 @@ class SourceService:
                 references[reference_type] = normalized_urls
         return references
 
+    async def create_pending_source(
+        self,
+        user_id: int,
+        url: str,
+        source_type: str,
+        session: AsyncSession | None = None,
+    ) -> Source:
+        """
+        记录一次已签发上传地址对应的待确认资源。
+
+        :param user_id: 资源所属用户 ID。
+        :param url: 资源访问地址。
+        :param source_type: 资源目录类型。
+        :param session: 可复用的数据库会话。
+        :return: 待确认资源记录。
+        """
+        if session is None:
+            async with db.atomic() as atomic_session:
+                return await self.create_pending_source(user_id, url, source_type, session=atomic_session)
+
+        source = Source(
+            user_id=user_id,
+            url=url,
+            object_key=SourceReferenceUtil.object_key(url),
+            source_type=source_type,
+            status=SourceStatusEnum.PENDING,
+        )
+        session.add(source)
+        await session.flush()
+        return source
+
     async def sync_owner_references(
         self,
         owner_type: SourceOwnerTypeEnum,

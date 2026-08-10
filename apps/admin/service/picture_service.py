@@ -4,8 +4,11 @@ from apps.admin.service.base_service import AdminBaseService
 from apps.admin.vo.picture_vo import AdminPictureCreateVO, AdminPictureQueryVO, AdminPictureUpdateVO
 from apps.admin.vo.status_vo import AdminCheckStatusVO
 from apps.base.core.depend_inject import Autowired, Component
+from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
+from apps.base.service.source_service import SourceService
 
 
 @Component()
@@ -13,6 +16,7 @@ class AdminPictureService(AdminBaseService):
     """后台图片服务。"""
 
     admin_picture_dao: AdminPictureDao = Autowired()
+    source_service: SourceService = Autowired()
 
     async def list_pictures(self, query_vo: AdminPictureQueryVO) -> dict:
         """
@@ -50,7 +54,17 @@ class AdminPictureService(AdminBaseService):
         data = picture_vo.model_dump(exclude_none=True)
         self._normalize_description(data)
         self._fill_thumbnail_url(data, "url", "thumb_url")
-        picture = await self.admin_picture_dao.create_picture(data)
+        async with db.atomic() as session:
+            picture = await self.admin_picture_dao.create_picture(data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE,
+                picture.id,
+                picture.user_id,
+                SourceService.collect_reference_urls(
+                    explicit_references={"original": [picture.url], "thumbnail": [picture.thumb_url]}
+                ),
+                session=session,
+            )
         return AdminPictureDTO.model_validate(picture)
 
     async def update_picture(self, picture_id: int, picture_vo: AdminPictureUpdateVO) -> AdminPictureDTO:
@@ -68,7 +82,17 @@ class AdminPictureService(AdminBaseService):
         data = picture_vo.model_dump(exclude_none=True)
         self._normalize_description(data)
         self._fill_thumbnail_url(data, "url", "thumb_url")
-        picture = await self.admin_picture_dao.update_picture(picture, data)
+        async with db.atomic() as session:
+            picture = await self.admin_picture_dao.update_picture(picture, data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE,
+                picture.id,
+                picture.user_id,
+                SourceService.collect_reference_urls(
+                    explicit_references={"original": [picture.url], "thumbnail": [picture.thumb_url]}
+                ),
+                session=session,
+            )
         return AdminPictureDTO.model_validate(picture)
 
     async def update_picture_status(self, picture_id: int, status_vo: AdminCheckStatusVO) -> AdminPictureDTO:
@@ -97,4 +121,11 @@ class AdminPictureService(AdminBaseService):
         picture = await self.admin_picture_dao.get_picture_by_id(picture_id)
         if not picture:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
-        await self.admin_picture_dao.delete_picture(picture_id)
+        async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.PICTURE,
+                picture.id,
+                picture.user_id,
+                session=session,
+            )
+            await self.admin_picture_dao.delete_picture(picture_id, session=session)

@@ -2,10 +2,12 @@ import asyncio
 
 from sqlalchemy import select
 
-from apps.base.core.depend_inject import Component
+from apps.base.core.depend_inject import Autowired, Component
 from apps.base.core.sqlalchemy.db_helper import db
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.enum.website import WebsiteStatusEnum
 from apps.base.models.website import Website, WebsiteCategory
+from apps.base.service.source_service import SourceService
 from apps.web.core.context_vars import ContextVars
 from apps.web.dto.website import WebsiteCategoryDTO, WebsiteDTO
 from apps.web.vo.website_vo import WebsiteVO
@@ -13,6 +15,8 @@ from apps.web.vo.website_vo import WebsiteVO
 
 @Component()
 class WebsiteService:
+
+    source_service: SourceService = Autowired()
 
     async def list_websites(self) -> list[WebsiteCategoryDTO]:
         """
@@ -49,4 +53,13 @@ class WebsiteService:
         website = Website(**website_vo.model_dump())
         website.user_id = user_id
         website.status = WebsiteStatusEnum.CHECK.value
-        await db.create(website, return_value=False)
+        async with db.atomic() as session:
+            session.add(website)
+            await session.flush()
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.WEBSITE,
+                website.id,
+                user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [website.cover]}),
+                session=session,
+            )

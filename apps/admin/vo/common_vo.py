@@ -10,3 +10,4 @@ class AdminUploadSignatureVO(BaseVO):
 
     file_name: str = Field(min_length=1, max_length=255)
     dir_type: str = Field(default="avatar", min_length=1, max_length=30)
+    user_id: int | None = Field(default=None, ge=1)

@@ -15,9 +15,9 @@ from apps.base.models.note import Note, NoteHistory
 from apps.base.models.picture import Picture, PictureAlbum
 from apps.base.models.source import Source
 from apps.base.models.user import User
+from apps.base.service.source_service import SourceService
 from apps.base.utils.source_reference_util import SourceReferenceUtil
 from apps.web.config.server_config import init_container_config
-from apps.base.service.source_service import SourceService
 
 
 @dataclass(frozen=True)

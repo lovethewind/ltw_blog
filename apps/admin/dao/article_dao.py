@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.admin.dao.base_dao import _create, _delete, _paginate, _update
 from apps.base.core.depend_inject import Component
@@ -92,30 +93,35 @@ class AdminArticleDao:
         )
         return list(records)
 
-    async def create_article(self, data: dict[str, Any]) -> Article:
+    async def create_article(self, data: dict[str, Any], session: AsyncSession | None = None) -> Article:
         """
         创建文章。
 
         :param data: 文章数据。
+        :param session: 可复用的数据库会话。
         :return: 文章对象。
         """
-        return await _create(Article, data)
+        return await _create(Article, data, session=session)
 
-    async def update_article(self, article: Article, data: dict[str, Any]) -> Article:
+    async def update_article(
+        self, article: Article, data: dict[str, Any], session: AsyncSession | None = None
+    ) -> Article:
         """
         更新文章。
 
         :param article: 文章对象。
         :param data: 更新数据。
+        :param session: 可复用的数据库会话。
         :return: 文章对象。
         """
-        return await _update(article, data)
+        return await _update(article, data, session=session)
 
-    async def delete_article(self, article_id: int) -> None:
+    async def delete_article(self, article_id: int, session: AsyncSession | None = None) -> None:
         """
         删除文章。
 
         :param article_id: 文章 ID。
+        :param session: 可复用的数据库会话。
         :return: None。
         """
-        await _delete(Article, article_id)
+        await _delete(Article, article_id, session=session)

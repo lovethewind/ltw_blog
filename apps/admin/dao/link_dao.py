@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.admin.dao.base_dao import _create, _delete, _paginate, _update
 from apps.base.core.depend_inject import Component
@@ -42,30 +43,33 @@ class AdminLinkDao:
         """
         return await db.model_first(select(Link).where(Link.id == link_id))
 
-    async def create_link(self, data: dict[str, Any]) -> Link:
+    async def create_link(self, data: dict[str, Any], session: AsyncSession | None = None) -> Link:
         """
         创建友链。
 
         :param data: 友链数据。
+        :param session: 可复用的数据库会话。
         :return: 友链对象。
         """
-        return await _create(Link, data)
+        return await _create(Link, data, session=session)
 
-    async def update_link(self, link: Link, data: dict[str, Any]) -> Link:
+    async def update_link(self, link: Link, data: dict[str, Any], session: AsyncSession | None = None) -> Link:
         """
         更新友链。
 
         :param link: 友链对象。
         :param data: 更新数据。
+        :param session: 可复用的数据库会话。
         :return: 友链对象。
         """
-        return await _update(link, data)
+        return await _update(link, data, session=session)
 
-    async def delete_link(self, link_id: int) -> None:
+    async def delete_link(self, link_id: int, session: AsyncSession | None = None) -> None:
         """
         删除友链。
 
         :param link_id: 友链 ID。
+        :param session: 可复用的数据库会话。
         :return: None。
         """
-        await _delete(Link, link_id)
+        await _delete(Link, link_id, session=session)

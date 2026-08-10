@@ -11,6 +11,7 @@ from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.enum.user import UserSettingsEnum
 from apps.base.exception.my_exception import MyException
 from apps.base.models.article import Article
+from apps.base.service.source_service import SourceService
 from apps.base.utils.picture_util import PictureUtil
 from apps.web.core.context_vars import ContextVars
 from apps.web.core.es.constant.es_constant import ESConstant
@@ -19,7 +20,6 @@ from apps.web.dao.article_dao import ArticleDao
 from apps.web.dao.user_dao import UserDao
 from apps.web.dto.article_dto import ArticleBaseInfoDTO, ArticleDTO
 from apps.web.dto.user_dto import UserBaseInfoDTO
-from apps.base.service.source_service import SourceService
 from apps.web.utils.redis_util import WebRedisUtil
 from apps.web.utils.ws_util import manager
 from apps.web.vo.article_vo import ArticleAddViewCountVO, ArticleQueryVO, ArticleUpdateVO, ArticleVO, OrderTypeEnum

@@ -1,6 +1,7 @@
 from typing import Any
 
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.admin.dao.base_dao import _create, _delete, _paginate, _update
 from apps.base.core.depend_inject import Component
@@ -58,30 +59,35 @@ class AdminWebsiteDao:
         """
         return await db.model_first(select(Website).where(Website.id == website_id))
 
-    async def create_website(self, data: dict[str, Any]) -> Website:
+    async def create_website(self, data: dict[str, Any], session: AsyncSession | None = None) -> Website:
         """
         创建网站导航。
 
         :param data: 网站导航数据。
+        :param session: 可复用的数据库会话。
         :return: 网站导航对象。
         """
-        return await _create(Website, data)
+        return await _create(Website, data, session=session)
 
-    async def update_website(self, website: Website, data: dict[str, Any]) -> Website:
+    async def update_website(
+        self, website: Website, data: dict[str, Any], session: AsyncSession | None = None
+    ) -> Website:
         """
         更新网站导航。
 
         :param website: 网站导航对象。
         :param data: 更新数据。
+        :param session: 可复用的数据库会话。
         :return: 网站导航对象。
         """
-        return await _update(website, data)
+        return await _update(website, data, session=session)
 
-    async def delete_website(self, website_id: int) -> None:
+    async def delete_website(self, website_id: int, session: AsyncSession | None = None) -> None:
         """
         删除网站导航。
 
         :param website_id: 网站导航 ID。
+        :param session: 可复用的数据库会话。
         :return: None。
         """
-        await _delete(Website, website_id)
+        await _delete(Website, website_id, session=session)

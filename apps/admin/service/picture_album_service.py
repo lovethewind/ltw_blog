@@ -8,8 +8,11 @@ from apps.admin.vo.picture_album_vo import (
 )
 from apps.admin.vo.status_vo import AdminCheckStatusVO
 from apps.base.core.depend_inject import Autowired, Component
+from apps.base.core.sqlalchemy.db_helper import db
 from apps.base.enum.error_code import ErrorCode
+from apps.base.enum.source import SourceOwnerTypeEnum
 from apps.base.exception.my_exception import MyException
+from apps.base.service.source_service import SourceService
 
 
 @Component()
@@ -17,6 +20,7 @@ class AdminPictureAlbumService(AdminBaseService):
     """后台相册服务。"""
 
     admin_picture_album_dao: AdminPictureAlbumDao = Autowired()
+    source_service: SourceService = Autowired()
 
     async def list_picture_albums(self, query_vo: AdminPictureAlbumQueryVO) -> dict:
         """
@@ -53,7 +57,15 @@ class AdminPictureAlbumService(AdminBaseService):
         """
         data = album_vo.model_dump(exclude_none=True)
         self._normalize_description(data)
-        album = await self.admin_picture_album_dao.create_picture_album(data)
+        async with db.atomic() as session:
+            album = await self.admin_picture_album_dao.create_picture_album(data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE_ALBUM,
+                album.id,
+                album.user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [album.cover]}),
+                session=session,
+            )
         return AdminPictureAlbumDTO.model_validate(album)
 
     async def update_picture_album(self, album_id: int, album_vo: AdminPictureAlbumUpdateVO) -> AdminPictureAlbumDTO:
@@ -70,7 +82,15 @@ class AdminPictureAlbumService(AdminBaseService):
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
         data = album_vo.model_dump(exclude_none=True)
         self._normalize_description(data)
-        album = await self.admin_picture_album_dao.update_picture_album(album, data)
+        async with db.atomic() as session:
+            album = await self.admin_picture_album_dao.update_picture_album(album, data, session=session)
+            await self.source_service.sync_owner_references(
+                SourceOwnerTypeEnum.PICTURE_ALBUM,
+                album.id,
+                album.user_id,
+                SourceService.collect_reference_urls(explicit_references={"cover": [album.cover]}),
+                session=session,
+            )
         return AdminPictureAlbumDTO.model_validate(album)
 
     async def update_picture_album_status(self, album_id: int, status_vo: AdminCheckStatusVO) -> AdminPictureAlbumDTO:
@@ -99,4 +119,11 @@ class AdminPictureAlbumService(AdminBaseService):
         album = await self.admin_picture_album_dao.get_picture_album_by_id(album_id)
         if not album:
             raise MyException(ErrorCode.DATA_NOT_EXISTS)
-        await self.admin_picture_album_dao.delete_picture_album(album_id)
+        async with db.atomic() as session:
+            await self.source_service.remove_owner_references(
+                SourceOwnerTypeEnum.PICTURE_ALBUM,
+                album.id,
+                album.user_id,
+                session=session,
+            )
+            await self.admin_picture_album_dao.delete_picture_album(album_id, session=session)
