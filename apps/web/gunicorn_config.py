@@ -12,7 +12,7 @@ workers = 2  # 用于处理工作的进程数，这里使用了文档建议的�
 worker_class = "uvicorn.workers.UvicornWorker"  # worker进程的工作方式，有sync、eventlet、gevent、tornado、gthread, 缺省值sync, django使用gthread的方式好一些。
 worker_connections = 1000  # 最大客户端并发数量，默认情况下这个值为1000。此设置将影响gevent和eventlet工作模式
 
-threads = int(480 / workers)  # 数据库连接数=workers*threads*2
+threads = int(480 / workers)  # uvicorn worker 忽略 threads；实际连接池由 Nacos 中 pool_size/max_overflow 决定
 timeout = 60  # 访问超时时间，默认30s
 graceful_timeout = 60  # 接收到restart信号后，worker可以在graceful_timeout时间内，继续处理完当前requests。
 keepalive = 2  # server端保持连接时间，默认情况下值为2。一般设定在1~5秒之间。
