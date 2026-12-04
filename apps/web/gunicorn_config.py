@@ -22,8 +22,8 @@ limit_request_field_size = 8190  # 限制HTTP请求中请求头的大小，默�
 
 reload = False  # 代码更新时不重启项目
 daemon = False  # Gunicorn是否为守护进程（后端进程），默认为False
-# max_requests = 1000  # 有内存泄露时使用此选项重启work
-# max_requests_jitter = 50  # 重启work的抖动幅度，一般设置为max_requests的5%
+max_requests = 2000  # 定期回收 worker，防止内存缓慢增长
+max_requests_jitter = 200  # 约 10% 抖动，避免同时重启
 pidfile = "./gunicorn.pid"  # pid文件的文件名
 
 # keyfile = '.../server.key'  # ssl证书密钥文件路径
